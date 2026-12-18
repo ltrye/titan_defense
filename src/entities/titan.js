@@ -201,9 +201,11 @@ export class Titan {
     const dz = this.stopZ - this.root.position.z;
     const distToStop = Math.abs(this.root.position.z - this.stopZ);
 
-    // Smoothly turn toward target
-    const desiredYaw = Math.atan2(dx, -Math.max(4, this.root.position.z - 2));
-    this.root.rotation.y = lerp(this.root.rotation.y, Math.PI - desiredYaw * 0.45, dt * 3.5);
+    // Smoothly turn toward target (local +Z is forward; Math.PI faces -Z toward the wall)
+    const forwardDist = Math.max(4, this.root.position.z - 2);
+    const offsetAngle = Math.atan2(dx, forwardDist);
+    const targetYaw = Math.PI - offsetAngle;
+    this.root.rotation.y = lerp(this.root.rotation.y, targetYaw, dt * 4.5);
 
     if (this.state === 'move') {
       if (this.root.position.z > this.stopZ + 0.5) {
