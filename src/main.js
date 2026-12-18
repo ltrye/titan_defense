@@ -1,0 +1,339 @@
+import * as THREE from 'three';
+import { BASE_STATS } from './config/constants.js';
+import { rollUpgradeChoices } from './config/upgrades.js';
+import { createSceneContext } from './engine/scene.js';
+import { audio } from './engine/audio.js';
+import { ParticleSystem } from './engine/particles.js';
+import { createWallTown } from './world/wallTown.js';
+import { PlayerController } from './entities/player.js';
+import { SquadManager } from './entities/squad.js';
+import { ProjectileManager } from './entities/projectiles.js';
+import { WaveManager } from './systems/waveManager.js';
+import { HudController } from './systems/hud.js';
+
+function createFreshRunState() {
+  return {
+    day: 1,
+    kills: 0,
+    squadMaxHp: BASE_STATS.SQUAD_MAX_HP,
+    squadHp: BASE_STATS.SQUAD_MAX_HP,
+    gateMaxHp: BASE_STATS.GATE_MAX_HP,
+    gateHp: BASE_STATS.GATE_MAX_HP,
+    soldierCount: BASE_STATS.STARTING_SOLDIERS,
+    moveSpeed: BASE_STATS.PLAYER_MOVE_SPEED,
+
+    playerDamage: BASE_STATS.RIFLE_DAMAGE,
+    weakPointMultiplier: BASE_STATS.WEAK_POINT_MULTIPLIER,
+    fireInterval: BASE_STATS.RIFLE_FIRE_INTERVAL,
+    magSize: BASE_STATS.RIFLE_MAG_SIZE,
+    reloadTime: BASE_STATS.RIFLE_RELOAD_TIME,
+    rifleRange: BASE_STATS.RIFLE_RANGE,
+
+    soldierDamage: BASE_STATS.SOLDIER_DAMAGE,
+    soldierFireInterval: BASE_STATS.SOLDIER_FIRE_INTERVAL,
+    soldierRange: BASE_STATS.SOLDIER_RANGE,
+  };
+}
+
+class TitanDefenseGame {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.ctx = createSceneContext(this.canvas);
+    this.scene = this.ctx.scene;
+    this.camera = this.ctx.camera;
+    this.renderer = this.ctx.renderer;
+
+    this.wallTown = createWallTown(this.scene);
+    this.particles = new ParticleSystem(this.scene);
+    this.player = new PlayerController(this.scene, this.camera, this.canvas);
+    this.squad = new SquadManager(this.scene);
+    this.projectiles = new ProjectileManager(this.scene);
+    this.waves = new WaveManager(this.scene);
+    this.hud = new HudController();
+
+    this.state = createFreshRunState();
+    this.titans = [];
+    this.mode = 'title'; // 'title' | 'playing' | 'paused' | 'upgrade' | 'gameover'
+
+    this._bindUI();
+    this._setupShowcaseScene();
+
+    this.lastTime = performance.now();
+    this._loop = this._loop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  _setupShowcaseScene() {
+    this.squad.setSoldierCount(this.state.soldierCount);
+    this.player.reset(this.state);
+    this.hud.showScreen('title');
+  }
+
+  _bindUI() {
+    this.hud.el.btnStart.addEventListener('click', () => {
+      audio.unlock();
+      this.startNewRun();
+    });
+
+    this.hud.el.btnResume.addEventListener('click', () => {
+      audio.unlock();
+      this.mode = 'playing';
+      this.hud.showScreen('playing');
+      this.player.requestPointerLock();
+    });
+
+    this.hud.el.btnRestartPause.addEventListener('click', () => {
+      audio.unlock();
+      this.startNewRun();
+    });
+
+    this.hud.el.btnRetry.addEventListener('click', () => {
+      audio.unlock();
+      this.startNewRun();
+    });
+
+    // Clicking canvas during active play re-locks pointer
+    this.canvas.addEventListener('click', () => {
+      if (this.mode === 'playing' && !this.player.isPointerLocked) {
+        audio.unlock();
+        this.player.requestPointerLock();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        if (this.mode === 'playing') {
+          this.mode = 'paused';
+          this.player.exitPointerLock();
+          this.hud.showScreen('paused');
+        } else if (this.mode === 'paused') {
+          this.mode = 'playing';
+          this.hud.showScreen('playing');
+          this.player.requestPointerLock();
+        }
+      }
+    });
+  }
+
+  _clearEntities() {
+    for (const t of this.titans) t.dispose();
+    this.titans = [];
+    this.projectiles.clear();
+    this.particles.clear();
+  }
+
+  startNewRun() {
+    this._clearEntities();
+    this.state = createFreshRunState();
+    this.wallTown.setGateHealthRatio(1);
+    this.squad.setSoldierCount(this.state.soldierCount);
+    this.player.reset(this.state);
+    this._beginDay(1);
+  }
+
+  _beginDay(day) {
+    this.state.day = day;
+    this.waves.startDay(day);
+    this.mode = 'playing';
+    this.hud.showScreen('playing');
+    this.hud.showAlert(`DAY ${day} — DEFEND THE WALL!`, 2600);
+    this.player.requestPointerLock();
+  }
+
+  _handlePlayerFire() {
+    audio.playRifleShot(true);
+    const muzzlePos = this.player.getMuzzleWorldPos();
+    this.particles.spawnMuzzleFlash(muzzlePos);
+
+    const raycaster = this.player.getAimRay();
+    raycaster.far = this.state.rifleRange;
+
+    // Collect all active titan hitboxes (weak point hitboxes included)
+    const targets = [];
+    for (const titan of this.titans) {
+      if (!titan.alive) continue;
+      targets.push(...titan.getRaycastTargets());
+    }
+
+    const hits = raycaster.intersectObjects(targets, false);
+    if (hits.length > 0) {
+      // Prioritize a weak-point hit if the ray passes through both weak point & limb closely
+      const wpHit = hits.find((h) => h.object.userData.isWeakPoint);
+      const hit = wpHit || hits[0];
+      const { titanId, partName, isWeakPoint } = hit.object.userData;
+      const titan = this.titans.find((t) => t.id === titanId);
+
+      this.particles.spawnTracer(muzzlePos, hit.point, isWeakPoint ? 0xffd84d : 0xffe8a8, 0.09);
+
+      if (titan && titan.alive) {
+        const isWeakHit =
+          titan.weakPointActive && (isWeakPoint || partName === titan.weakPointPart);
+        const dmg = isWeakHit
+          ? this.state.playerDamage * this.state.weakPointMultiplier
+          : this.state.playerDamage;
+
+        const res = titan.takeDamage(dmg, partName, isWeakPoint, hit.point, {
+          onWeakPointShatter: (t, pos, finalDmg) => {
+            audio.playWeakPointHit();
+            this.particles.spawnWeakPointShatter(pos);
+            this.hud.showHitmarker(true);
+            this.hud.spawnFloatingDamage(pos, this.camera, `${finalDmg} CRIT!`, true);
+            this.hud.showAlert(`${t.config.name.toUpperCase()} STAGGERED (${t.config.staggerDuration.toFixed(1)}s)!`, 2000);
+            this.player.addCameraShake(0.24);
+          },
+          onTitanKilled: (t) => {
+            this.state.kills += 1;
+            this.particles.spawnDustCloud(t.root.position.clone().add(new THREE.Vector3(0, 4, 0)), 1.8);
+            audio.playHeavyImpact();
+          },
+        });
+
+        if (!res.isCrit) {
+          audio.playBodyHit();
+          this.particles.spawnBurst(hit.point, {
+            count: 6,
+            color: 0xd9483b,
+            speed: 7,
+            size: 0.25,
+            life: 0.3,
+          });
+          this.hud.showHitmarker(false);
+          this.hud.spawnFloatingDamage(hit.point, this.camera, `${Math.round(dmg)}`, false);
+        }
+      }
+    } else {
+      const missPoint = raycaster.ray.origin
+        .clone()
+        .addScaledVector(raycaster.ray.direction, 130);
+      this.particles.spawnTracer(muzzlePos, missPoint, 0xffe8a8, 0.07);
+    }
+  }
+
+  _handleSoldierShot(titan, muzzlePos, hitPos, damage) {
+    audio.playRifleShot(false);
+    this.particles.spawnMuzzleFlash(muzzlePos);
+    this.particles.spawnTracer(muzzlePos, hitPos, 0xffd990, 0.075);
+    this.particles.spawnBurst(hitPos, {
+      count: 3,
+      color: 0xd65b4a,
+      speed: 5,
+      size: 0.18,
+      life: 0.22,
+    });
+    titan.takeDamage(damage, 'torso', false, hitPos, {
+      onTitanKilled: (t) => {
+        this.state.kills += 1;
+        this.particles.spawnDustCloud(t.root.position.clone().add(new THREE.Vector3(0, 4, 0)), 1.6);
+      },
+    });
+  }
+
+  _damageSquad(amount, impactPos, label) {
+    if (this.mode !== 'playing') return;
+    this.state.squadHp = Math.max(0, this.state.squadHp - amount);
+    audio.playHeavyImpact();
+    this.player.addCameraShake(0.55);
+    this.hud.flashDamage();
+    this.particles.spawnDustCloud(impactPos, 1.3);
+    if (label) this.hud.showAlert(label, 1800);
+
+    if (this.state.squadHp <= 0) {
+      this._triggerGameOver('SQUAD WIPED OUT');
+    }
+  }
+
+  _damageGate(amount, impactPos) {
+    if (this.mode !== 'playing') return;
+    this.state.gateHp = Math.max(0, this.state.gateHp - amount);
+    this.wallTown.onGateHit();
+    this.wallTown.setGateHealthRatio(this.state.gateHp / this.state.gateMaxHp);
+    audio.playHeavyImpact();
+    this.player.addCameraShake(0.75);
+    this.particles.spawnDustCloud(impactPos, 2.0);
+    this.hud.showAlert('MAIN GATE UNDER ATTACK!', 2000);
+
+    if (this.state.gateHp <= 0) {
+      this._triggerGameOver('MAIN GATE BREACHED');
+    }
+  }
+
+  _triggerGameOver(reason) {
+    this.mode = 'gameover';
+    this.player.exitPointerLock();
+    this.hud.showGameOver(reason, this.state.day, this.state.kills);
+  }
+
+  _openDayUpgrades() {
+    this.mode = 'upgrade';
+    this.player.exitPointerLock();
+    const choices = rollUpgradeChoices(3);
+    this.hud.showUpgrades(this.state.day, choices, (picked) => {
+      picked.apply(this.state);
+      this.wallTown.setGateHealthRatio(this.state.gateHp / this.state.gateMaxHp);
+      this.squad.setSoldierCount(this.state.soldierCount);
+      this.player.ammo = this.state.magSize;
+      this.player.isReloading = false;
+      this._beginDay(this.state.day + 1);
+    });
+  }
+
+  _loop(now) {
+    requestAnimationFrame(this._loop);
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+
+    this.wallTown.update(dt);
+    this.particles.update(dt);
+
+    if (this.mode === 'playing') {
+      this.player.update(dt, this.state, {
+        isActive: true,
+        onFire: () => this._handlePlayerFire(),
+        onReloadStart: () => audio.playReload(),
+      });
+
+      this.waves.update(dt, this.titans, (msg) => this.hud.showAlert(msg, 3200));
+
+      const titanContext = {
+        playerX: this.player.rig.root.position.x,
+        addCameraShake: (amt) => this.player.addCameraShake(amt),
+        onGateSlam: (dmg, pos) => this._damageGate(dmg, pos),
+        onSquadHit: (dmg, pos, msg) => this._damageSquad(dmg, pos, msg),
+        onThrowRock: (start, target, dmg) => this.projectiles.spawnBoulder(start, target, dmg),
+      };
+
+      for (let i = this.titans.length - 1; i >= 0; i--) {
+        const titan = this.titans[i];
+        titan.update(dt, this.camera, titanContext);
+        if (titan.shouldRemove) {
+          titan.dispose();
+          this.titans.splice(i, 1);
+        }
+      }
+
+      this.squad.update(dt, this.titans, this.state, {
+        onSoldierShot: (titan, muzzle, hit, dmg) =>
+          this._handleSoldierShot(titan, muzzle, hit, dmg),
+      });
+
+      this.projectiles.update(dt, (impactPos, dmg) => {
+        this._damageSquad(dmg, impactPos, 'INCOMING BOULDER IMPACT!');
+      });
+
+      this.hud.updateStats(this.state, this.player, this.waves.getRemainingCount(this.titans));
+
+      if (this.mode === 'playing' && this.waves.isDayCleared(this.titans)) {
+        this._openDayUpgrades();
+      }
+    } else if (this.mode === 'title') {
+      // Gentle scenic camera sweep overlooking the wall & battlefield on Title Screen
+      const t = now * 0.00022;
+      this.camera.position.set(Math.sin(t) * 26, 23, -10);
+      this.camera.lookAt(0, 14, 48);
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+new TitanDefenseGame();

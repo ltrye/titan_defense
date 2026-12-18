@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Titan Defense</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Damage Vignette -->
+      <div id="damage-flash" class="damage-flash"></div>
+
+      <!-- In-Game HUD -->
+      <div id="hud" class="hud hidden">
+        <!-- Top Status Bars -->
+        <div class="hud-top">
+          <div class="bar-card squad-card">
+            <div class="bar-header">
+              <span class="bar-label">SQUAD VITALITY</span>
+              <span id="squad-hp-text" class="bar-value">1000 / 1000</span>
+            </div>
+            <div class="bar-track">
+              <div id="squad-hp-fill" class="bar-fill squad-fill"></div>
+            </div>
+            <div class="bar-sub">
+              <span id="squad-count-text">1 Leader + 6 Riflemen</span>
+            </div>
+          </div>
+
+          <div class="day-badge">
+            <div class="day-title">DAY <span id="day-number">1</span></div>
+            <div class="titans-remaining">
+              TITANS: <span id="titans-left">0</span>
+            </div>
+          </div>
+
+          <div class="bar-card gate-card">
+            <div class="bar-header">
+              <span class="bar-label">MAIN GATE INTEGRITY</span>
+              <span id="gate-hp-text" class="bar-value">1500 / 1500</span>
+            </div>
+            <div class="bar-track">
+              <div id="gate-hp-fill" class="bar-fill gate-fill"></div>
+            </div>
+            <div class="bar-sub">
+              <span id="gate-status-text">FORTIFIED</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Alerts (Weak Point, Boss, Gate Under Attack) -->
+        <div id="alert-banner" class="alert-banner hidden"></div>
+
+        <!-- Crosshair & Hitmarkers -->
+        <div id="crosshair" class="crosshair">
+          <span class="ch-line ch-top"></span>
+          <span class="ch-line ch-bottom"></span>
+          <span class="ch-line ch-left"></span>
+          <span class="ch-line ch-right"></span>
+          <span class="ch-dot"></span>
+          <div id="hitmarker" class="hitmarker"></div>
+        </div>
+
+        <!-- Floating Damage Numbers Layer -->
+        <div id="floating-text-layer" class="floating-text-layer"></div>
+
+        <!-- Bottom Weapon & Controls Bar -->
+        <div class="hud-bottom">
+          <div class="controls-hint">
+            <span><b>WASD</b> Move</span>
+            <span><b>LMB</b> Fire</span>
+            <span><b>RMB</b> Zoom</span>
+            <span><b>R</b> Reload</span>
+            <span><b>ESC</b> Pause</span>
+          </div>
+
+          <div class="weapon-card">
+            <div class="weapon-name">GARRISON RIFLE</div>
+            <div class="ammo-display">
+              <span id="ammo-current">12</span>
+              <span class="ammo-sep">/</span>
+              <span id="ammo-max">12</span>
+            </div>
+            <div id="reload-bar-track" class="reload-track hidden">
+              <div id="reload-bar-fill" class="reload-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title / Start Overlay -->
+      <div id="title-overlay" class="overlay">
+        <div class="panel title-panel">
+          <div class="eyebrow">WALL GARRISON SURVIVAL</div>
+          <h1 class="game-title">TITAN DEFENSE</h1>
+          <p class="subtitle">
+            Hold the parapet with your riflemen. Shatter glowing weak points to stagger advancing
+            Titans before they breach the Main Gate or wipe out your squad.
+          </p>
+
+          <div class="intel-grid">
+            <div class="intel-item">
+              <div class="intel-name attack-color">ATTACK TITAN</div>
+              <div class="intel-desc">Fast, targets soldiers on the wall. Weak points favor <b>Head &amp; Shoulders</b>.</div>
+            </div>
+            <div class="intel-item">
+              <div class="intel-name wall-color">WALL TITAN</div>
+              <div class="intel-desc">Colossal siege giant slamming the Main Gate. Weak points favor <b>Knees &amp; Feet</b>.</div>
+            </div>
+            <div class="intel-item">
+              <div class="intel-name rock-color">ROCK TITAN</div>
+              <div class="intel-desc">Long-armed hurler throwing boulders at the wall. Weak points favor <b>Hands &amp; Shoulders</b>.</div>
+            </div>
+          </div>
+
+          <button id="btn-start" class="btn-primary">DEPLOY TO THE WALL (DAY 1)</button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="panel compact-panel">
+          <h2>PAUSED</h2>
+          <p class="subtitle">Click Resume to lock aim and return to the parapet.</p>
+          <div class="btn-row">
+            <button id="btn-resume" class="btn-primary">RESUME</button>
+            <button id="btn-restart-pause" class="btn-secondary">RESTART DAY 1</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Day Complete / Roguelite Upgrade Overlay -->
+      <div id="upgrade-overlay" class="overlay hidden">
+        <div class="panel upgrade-panel">
+          <div class="eyebrow">DAY <span id="cleared-day-num">1</span> SURVIVED</div>
+          <h2>CHOOSE A GARRISON UPGRADE</h2>
+          <p class="subtitle">Prepare your squad and wall before the next assault.</p>
+          <div id="upgrade-cards" class="upgrade-cards"></div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="overlay hidden">
+        <div class="panel compact-panel">
+          <div class="eyebrow danger-text">THE WALL HAS FALLEN</div>
+          <h2 id="gameover-reason">MAIN GATE BREACHED</h2>
+          <p id="gameover-stats" class="subtitle">
+            Survived until Day 1 &bull; 0 Titans Slain
+          </p>
+          <button id="btn-retry" class="btn-primary">RESET TO DAY 1</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

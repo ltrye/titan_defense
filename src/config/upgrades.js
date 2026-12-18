@@ -1,0 +1,83 @@
+export const UPGRADE_POOL = [
+  {
+    id: 'high_caliber',
+    title: 'High-Caliber Rounds',
+    tag: 'FIREPOWER',
+    description: '+35% Rifle base damage against all Titan body parts.',
+    apply(state) {
+      state.playerDamage *= 1.35;
+      state.soldierDamage *= 1.2;
+    },
+  },
+  {
+    id: 'weakpoint_mastery',
+    title: 'Precision Marksman',
+    tag: 'CRITICAL',
+    description: '+40% Weak Point damage multiplier and +15% faster reload.',
+    apply(state) {
+      state.weakPointMultiplier *= 1.4;
+      state.reloadTime = Math.max(0.65, state.reloadTime * 0.85);
+    },
+  },
+  {
+    id: 'reinforce_squad',
+    title: 'Garrison Reinforcements',
+    tag: 'SQUAD',
+    description: '+2 Riflemen on the wall, +200 Max Squad HP, and heal 250 Squad HP.',
+    apply(state) {
+      state.soldierCount = Math.min(14, state.soldierCount + 2);
+      state.squadMaxHp += 200;
+      state.squadHp = Math.min(state.squadMaxHp, state.squadHp + 250);
+    },
+  },
+  {
+    id: 'rapid_bolt',
+    title: 'Rapid-Cycle Bolt',
+    tag: 'FIRE RATE',
+    description: '+28% Rifle fire rate and +4 magazine capacity.',
+    apply(state) {
+      state.fireInterval = Math.max(0.1, state.fireInterval * 0.78);
+      state.magSize += 4;
+    },
+  },
+  {
+    id: 'fortify_gate',
+    title: 'Ironbound Main Gate',
+    tag: 'FORTIFICATION',
+    description: 'Repair +450 Main Gate HP and increase Max Gate HP by +300.',
+    apply(state) {
+      state.gateMaxHp += 300;
+      state.gateHp = Math.min(state.gateMaxHp, state.gateHp + 450);
+    },
+  },
+  {
+    id: 'field_medic',
+    title: 'Field Apothecary',
+    tag: 'SURVIVAL',
+    description: 'Restore +400 Squad HP and increase Max Squad HP by +250.',
+    apply(state) {
+      state.squadMaxHp += 250;
+      state.squadHp = Math.min(state.squadMaxHp, state.squadHp + 400);
+    },
+  },
+  {
+    id: 'volley_drill',
+    title: 'Volley Fire Drill',
+    tag: 'SQUAD DPS',
+    description: 'AI Riflemen fire 35% faster and deal +30% more rifle damage.',
+    apply(state) {
+      state.soldierFireInterval = Math.max(0.32, state.soldierFireInterval * 0.74);
+      state.soldierDamage *= 1.3;
+    },
+  },
+];
+
+export function rollUpgradeChoices(count = 3) {
+  const pool = [...UPGRADE_POOL];
+  const picks = [];
+  while (picks.length < count && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    picks.push(pool.splice(idx, 1)[0]);
+  }
+  return picks;
+}
