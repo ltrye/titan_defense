@@ -22,10 +22,13 @@ export class PlayerController {
     this.cameraShake = 0;
 
     // Weapon runtime state
-    this.ammo = 12;
+    this.ammo = 30;
     this.fireCooldown = 0;
     this.isReloading = false;
     this.reloadTimer = 0;
+    this.bloom = 0; // 0..1 dynamic spread from continuous fire
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
 
     this.keys = new Set();
     this.raycaster = new THREE.Raycaster();
@@ -120,6 +123,9 @@ export class PlayerController {
     this.isReloading = false;
     this.reloadTimer = 0;
     this.fireCooldown = 0;
+    this.bloom = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
     this.cameraShake = 0;
   }
 
@@ -139,7 +145,17 @@ export class PlayerController {
   }
 
   getAimRay() {
-    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    // Apply subtle realistic full-auto spread cone (tighter while ADS/zooming)
+    const baseSpread = this.isZooming ? 0.0025 : 0.007;
+    const bloomSpread = this.bloom * (this.isZooming ? 0.011 : 0.026);
+    const totalSpread = baseSpread + bloomSpread;
+
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.sqrt(Math.random()) * totalSpread;
+    const ndcX = Math.cos(angle) * radius;
+    const ndcY = Math.sin(angle) * radius;
+
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
     return this.raycaster;
   }
 
@@ -176,9 +192,10 @@ export class PlayerController {
       this.rig.root.position.y = WORLD.WALL_HEIGHT;
     }
 
-    // Rotate leader to match aim yaw
-    this.rig.root.rotation.y = this.yaw;
-    this.rig.updateAnim(dt, moveSpeed, this.pitch);
+    // Smoothly recover recoil & bloom between shots
+    this.bloom = Math.max(0, this.bloom - dt * 2.4);
+    this.recoilPitch += (0 - this.recoilPitch) * Math.min(1, dt * 11);
+    this.recoilYaw += (0 - this.recoilYaw) * Math.min(1, dt * 11);
 
     // Reloading
     if (this.isReloading) {
@@ -189,7 +206,7 @@ export class PlayerController {
       }
     }
 
-    // Firing
+    // Full-auto continuous firing
     if (this.fireCooldown > 0) {
       this.fireCooldown -= dt;
     }
@@ -198,7 +215,14 @@ export class PlayerController {
         this.ammo -= 1;
         this.fireCooldown = stats.fireInterval;
         this.rig.triggerRecoil();
-        this.addCameraShake(0.08);
+
+        // Crisp assault rifle recoil kick (controlled when zooming)
+        const kickScale = this.isZooming ? 0.5 : 1.0;
+        this.recoilPitch = Math.min(0.065, this.recoilPitch + 0.011 * kickScale);
+        this.recoilYaw += (Math.random() - 0.5) * 0.008 * kickScale;
+        this.bloom = Math.min(1.0, this.bloom + (this.isZooming ? 0.1 : 0.16));
+        this.addCameraShake(this.isZooming ? 0.03 : 0.055);
+
         onFire?.();
         if (this.ammo === 0) {
           this.startReload(stats, onReloadStart);
@@ -207,6 +231,13 @@ export class PlayerController {
         this.startReload(stats, onReloadStart);
       }
     }
+
+    const effectiveYaw = this.yaw + this.recoilYaw;
+    const effectivePitch = Math.max(-0.85, Math.min(0.84, this.pitch + this.recoilPitch));
+
+    // Rotate leader to match aim yaw
+    this.rig.root.rotation.y = effectiveYaw;
+    this.rig.updateAnim(dt, moveSpeed, effectivePitch);
 
     // Third-person over-the-shoulder camera
     const targetFov = this.isZooming ? 34 : 60;
@@ -219,12 +250,12 @@ export class PlayerController {
     const shoulderHeight = this.isZooming ? 2.05 : 2.35;
 
     const lookDir = new THREE.Vector3(
-      Math.sin(this.yaw) * Math.cos(this.pitch),
-      Math.sin(this.pitch),
-      Math.cos(this.yaw) * Math.cos(this.pitch)
+      Math.sin(effectiveYaw) * Math.cos(effectivePitch),
+      Math.sin(effectivePitch),
+      Math.cos(effectiveYaw) * Math.cos(effectivePitch)
     ).normalize();
 
-    const rightVec = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const rightVec = new THREE.Vector3(-Math.cos(effectiveYaw), 0, Math.sin(effectiveYaw));
 
     const camPos = new THREE.Vector3(pos.x, pos.y + shoulderHeight, pos.z)
       .addScaledVector(rightVec, shoulderRight)
@@ -234,8 +265,8 @@ export class PlayerController {
     camPos.y = Math.max(WORLD.WALL_HEIGHT + 0.9, camPos.y);
 
     if (this.cameraShake > 0) {
-      this.cameraShake = Math.max(0, this.cameraShake - dt * 2.4);
-      const s = this.cameraShake * 0.25;
+      this.cameraShake = Math.max(0, this.cameraShake - dt * 2.8);
+      const s = this.cameraShake * 0.22;
       camPos.x += (Math.random() - 0.5) * s;
       camPos.y += (Math.random() - 0.5) * s;
     }

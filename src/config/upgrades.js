@@ -32,12 +32,12 @@ export const UPGRADE_POOL = [
   },
   {
     id: 'rapid_bolt',
-    title: 'Rapid-Cycle Bolt',
+    title: 'Overclocked Receiver',
     tag: 'FIRE RATE',
-    description: '+28% Rifle fire rate and +4 magazine capacity.',
+    description: '+22% Assault Rifle fire rate and +10 magazine capacity.',
     apply(state) {
-      state.fireInterval = Math.max(0.1, state.fireInterval * 0.78);
-      state.magSize += 4;
+      state.fireInterval = Math.max(0.055, state.fireInterval * 0.8);
+      state.magSize += 10;
     },
   },
   {

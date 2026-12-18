@@ -77,6 +77,8 @@ export class HudController {
     }
 
     this.el.crosshair.classList.toggle('zoomed', player.isZooming);
+    const bloomPx = Math.round((player.bloom || 0) * (player.isZooming ? 6 : 14));
+    this.el.crosshair.style.setProperty('--bloom', `${bloomPx}px`);
   }
 
   showHitmarker(isCrit) {

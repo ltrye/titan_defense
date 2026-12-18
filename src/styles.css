@@ -177,10 +177,10 @@ body,
   background: rgba(255, 245, 225, 0.92);
   box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
 }
-.ch-top { width: 2px; height: 8px; top: 0; left: 13px; }
-.ch-bottom { width: 2px; height: 8px; bottom: 0; left: 13px; }
-.ch-left { width: 8px; height: 2px; left: 0; top: 13px; }
-.ch-right { width: 8px; height: 2px; right: 0; top: 13px; }
+.ch-top { width: 2px; height: 8px; top: calc(0px - var(--bloom, 0px)); left: 13px; }
+.ch-bottom { width: 2px; height: 8px; bottom: calc(0px - var(--bloom, 0px)); left: 13px; }
+.ch-left { width: 8px; height: 2px; left: calc(0px - var(--bloom, 0px)); top: 13px; }
+.ch-right { width: 8px; height: 2px; right: calc(0px - var(--bloom, 0px)); top: 13px; }
 .ch-dot {
   position: absolute;
   width: 3px;
