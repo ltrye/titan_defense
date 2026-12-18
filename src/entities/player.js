@@ -18,6 +18,7 @@ export class PlayerController {
     this.isZooming = false;
     this.isFiring = false;
     this.isPointerLocked = false;
+    this._ignoreMouseUntil = 0;
     this.cameraShake = 0;
 
     // Weapon runtime state
@@ -44,7 +45,12 @@ export class PlayerController {
     });
 
     document.addEventListener('pointerlockchange', () => {
-      this.isPointerLocked = document.pointerLockElement === this.canvas;
+      const locked = document.pointerLockElement === this.canvas;
+      if (locked && !this.isPointerLocked) {
+        // Discard initial cursor-recenter warp spikes right after acquiring pointer lock
+        this._ignoreMouseUntil = performance.now() + 60;
+      }
+      this.isPointerLocked = locked;
       if (!this.isPointerLocked) {
         this.isFiring = false;
         this.isZooming = false;
@@ -53,9 +59,23 @@ export class PlayerController {
 
     window.addEventListener('mousemove', (e) => {
       if (!this.isPointerLocked) return;
-      const sens = this.isZooming ? 0.0011 : 0.0021;
-      this.yaw -= e.movementX * sens;
-      this.pitch -= e.movementY * sens;
+      if (performance.now() < this._ignoreMouseUntil) return;
+
+      const mx = e.movementX || 0;
+      const my = e.movementY || 0;
+
+      // Reject Chromium/OS Pointer Lock warp spikes that cause sudden 180-degree jumps
+      const MAX_VALID_DELTA = 220;
+      if (Math.abs(mx) > MAX_VALID_DELTA || Math.abs(my) > MAX_VALID_DELTA) {
+        return;
+      }
+
+      const clampedX = Math.max(-100, Math.min(100, mx));
+      const clampedY = Math.max(-100, Math.min(100, my));
+
+      const sens = this.isZooming ? 0.0011 : 0.002;
+      this.yaw -= clampedX * sens;
+      this.pitch -= clampedY * sens;
       this.pitch = Math.max(-0.85, Math.min(0.82, this.pitch));
     });
 
@@ -71,7 +91,16 @@ export class PlayerController {
   }
 
   requestPointerLock() {
-    if (this.canvas.requestPointerLock) {
+    if (!this.canvas.requestPointerLock) return;
+    try {
+      // Request raw unadjusted mouse movement to avoid OS acceleration & warp glitches
+      const promise = this.canvas.requestPointerLock({ unadjustedMovement: true });
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch(() => {
+          this.canvas.requestPointerLock();
+        });
+      }
+    } catch {
       this.canvas.requestPointerLock();
     }
   }
