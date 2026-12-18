@@ -26,6 +26,7 @@ export const TITAN_TYPES = {
     damage: 95,
     targetType: 'squad',
     staggerDuration: 2.8,
+    weakPointHp: 70,
     weakPointRadius: 1.45,
     weakPointWeights: {
       head: 40,
@@ -64,6 +65,7 @@ export const TITAN_TYPES = {
     damage: 240,
     targetType: 'gate',
     staggerDuration: 4.0, // bigger titan -> longer stagger
+    weakPointHp: 100,
     weakPointRadius: 2.05,
     weakPointWeights: {
       leftFoot: 28,
@@ -102,6 +104,7 @@ export const TITAN_TYPES = {
     damage: 115,
     targetType: 'squad_ranged',
     staggerDuration: 2.2,
+    weakPointHp: 55,
     weakPointRadius: 1.3,
     weakPointWeights: {
       rightHand: 34,

@@ -63,6 +63,23 @@ class AudioManager {
     }
   }
 
+  playWeakPointTick(progress01 = 0) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const freq = 660 + Math.min(1, progress01) * 680;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + 0.075);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
   playWeakPointHit() {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;

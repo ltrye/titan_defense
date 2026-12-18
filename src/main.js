@@ -144,6 +144,10 @@ class TitanDefenseGame {
     audio.playRifleShot(true);
     const muzzlePos = this.player.getMuzzleWorldPos();
     this.particles.spawnMuzzleFlash(muzzlePos);
+    this.particles.spawnShellCasing(
+      this.player.getEjectionWorldPos(),
+      this.player.getRightDir()
+    );
 
     const raycaster = this.player.getAimRay();
     raycaster.far = this.state.rifleRange;
@@ -163,62 +167,82 @@ class TitanDefenseGame {
       const { titanId, partName, isWeakPoint } = hit.object.userData;
       const titan = this.titans.find((t) => t.id === titanId);
 
-      this.particles.spawnTracer(muzzlePos, hit.point, isWeakPoint ? 0xffd84d : 0xffe8a8, 0.09);
+      // Compute outward world-space surface normal for directional impact sparks/flesh
+      const worldNormal = hit.face
+        ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
+        : raycaster.ray.direction.clone().negate();
+
+      this.particles.spawnTracer(muzzlePos, hit.point, isWeakPoint ? 0xffd84d : 0xffe8a8, 0.075);
 
       if (titan && titan.alive) {
-        const isWeakHit =
-          titan.weakPointActive && (isWeakPoint || partName === titan.weakPointPart);
-        const dmg = isWeakHit
-          ? this.state.playerDamage * this.state.weakPointMultiplier
-          : this.state.playerDamage;
-
-        const res = titan.takeDamage(dmg, partName, isWeakPoint, hit.point, {
-          onWeakPointShatter: (t, pos, finalDmg) => {
-            audio.playWeakPointHit();
-            this.particles.spawnWeakPointShatter(pos);
-            this.hud.showHitmarker(true);
-            this.hud.spawnFloatingDamage(pos, this.camera, `${finalDmg} CRIT!`, true);
-            this.hud.showAlert(`${t.config.name.toUpperCase()} STAGGERED (${t.config.staggerDuration.toFixed(1)}s)!`, 2000);
-            this.player.addCameraShake(0.24);
+        const res = titan.takeDamage(
+          this.state.playerDamage,
+          partName,
+          isWeakPoint,
+          hit.point,
+          {
+            onWeakPointHit: (t, pos, tickDmg, progress) => {
+              audio.playWeakPointTick(progress);
+              this.particles.spawnWeakPointHit(pos, worldNormal, progress, this.camera.position);
+              this.hud.showHitmarker(true);
+              this.hud.spawnFloatingDamage(pos, this.camera, `${tickDmg}`, true);
+            },
+            onWeakPointShatter: (t, pos, shatterDmg) => {
+              audio.playWeakPointHit();
+              this.particles.spawnWeakPointShatter(pos, this.camera.position);
+              this.hud.showHitmarker(true);
+              this.hud.spawnFloatingDamage(pos, this.camera, `${shatterDmg} SHATTER!`, true);
+              this.hud.showAlert(
+                `${t.config.name.toUpperCase()} STAGGERED (${t.config.staggerDuration.toFixed(1)}s)!`,
+                2200
+              );
+              this.player.addCameraShake(0.3);
+            },
+            onTitanKilled: (t) => {
+              this.state.kills += 1;
+              this.particles.spawnDustCloud(
+                t.root.position.clone().add(new THREE.Vector3(0, 4, 0)),
+                1.8
+              );
+              audio.playHeavyImpact();
+            },
           },
-          onTitanKilled: (t) => {
-            this.state.kills += 1;
-            this.particles.spawnDustCloud(t.root.position.clone().add(new THREE.Vector3(0, 4, 0)), 1.8);
-            audio.playHeavyImpact();
-          },
-        });
+          this.state.weakPointMultiplier
+        );
 
-        if (!res.isCrit) {
+        if (!res.hitWeakPoint) {
           audio.playBodyHit();
-          this.particles.spawnBurst(hit.point, {
-            count: 6,
-            color: 0xd9483b,
-            speed: 7,
-            size: 0.25,
-            life: 0.3,
+          this.particles.spawnBulletImpact(hit.point, worldNormal, {
+            isRock: titan.type === 'rock',
+            cameraPos: this.camera.position,
           });
           this.hud.showHitmarker(false);
-          this.hud.spawnFloatingDamage(hit.point, this.camera, `${Math.round(dmg)}`, false);
+          this.hud.spawnFloatingDamage(
+            hit.point,
+            this.camera,
+            `${Math.round(this.state.playerDamage)}`,
+            false
+          );
         }
       }
     } else {
       const missPoint = raycaster.ray.origin
         .clone()
         .addScaledVector(raycaster.ray.direction, 130);
-      this.particles.spawnTracer(muzzlePos, missPoint, 0xffe8a8, 0.07);
+      this.particles.spawnTracer(muzzlePos, missPoint, 0xffe8a8, 0.065);
     }
   }
 
   _handleSoldierShot(titan, muzzlePos, hitPos, damage) {
     audio.playRifleShot(false);
     this.particles.spawnMuzzleFlash(muzzlePos);
-    this.particles.spawnTracer(muzzlePos, hitPos, 0xffd990, 0.075);
+    this.particles.spawnTracer(muzzlePos, hitPos, 0xffd990, 0.07);
     this.particles.spawnBurst(hitPos, {
-      count: 3,
-      color: 0xd65b4a,
-      speed: 5,
-      size: 0.18,
-      life: 0.22,
+      count: 4,
+      color: titan.type === 'rock' ? 0x8a7d70 : 0xc42a22,
+      speed: 7,
+      size: 0.2,
+      life: 0.24,
     });
     titan.takeDamage(damage, 'torso', false, hitPos, {
       onTitanKilled: (t) => {

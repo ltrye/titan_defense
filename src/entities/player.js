@@ -144,6 +144,14 @@ export class PlayerController {
     return this.rig.muzzle.getWorldPosition(out);
   }
 
+  getEjectionWorldPos(out = new THREE.Vector3()) {
+    return this.rig.ejectionPort.getWorldPosition(out);
+  }
+
+  getRightDir(out = new THREE.Vector3()) {
+    return out.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+  }
+
   getAimRay() {
     // Apply subtle realistic full-auto spread cone (tighter while ADS/zooming)
     const baseSpread = this.isZooming ? 0.0025 : 0.007;

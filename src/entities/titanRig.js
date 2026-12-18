@@ -1,30 +1,32 @@
 import * as THREE from 'three';
+import { getTitanMaterialSet } from '../engine/textures.js';
 
 /**
- * Builds a procedural articulated Titan rig with hierarchical joints,
- * named anchor nodes for Weak Point attachment, and tagged hitbox meshes.
+ * Builds a high-detail procedural anatomical Titan rig with PBR textures,
+ * sculpted muscle groups, multi-fingered hands, jaw/teeth, named weak-point anchors,
+ * and tagged raycast hitboxes.
  */
 export function createTitanRig(titanId, config) {
   const root = new THREE.Group();
   const s = config.height / 20.0; // baseline 20m = 1.0 unit scale
   const b = config.build;
 
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: config.colors.skin,
-    roughness: 0.78,
-    metalness: 0.05,
-    flatShading: true,
-  });
-  const muscleMat = new THREE.MeshStandardMaterial({
-    color: config.colors.muscle,
-    roughness: 0.72,
-    metalness: 0.08,
-    flatShading: true,
-  });
+  // Clone PBR materials per instance so hit-flash emissive doesn't affect other titans
+  const baseMats = getTitanMaterialSet(config.id);
+  const skinMat = baseMats.skinMat.clone();
+  const muscleMat = baseMats.muscleMat.clone();
+
   const hairMat = new THREE.MeshStandardMaterial({
     color: config.colors.hair,
+    roughness: 0.92,
+  });
+  const mouthMat = new THREE.MeshStandardMaterial({
+    color: 0x260908,
     roughness: 0.9,
-    flatShading: true,
+  });
+  const teethMat = new THREE.MeshStandardMaterial({
+    color: 0xe6dcc8,
+    roughness: 0.45,
   });
   const eyeMat = new THREE.MeshBasicMaterial({
     color: config.colors.eyes,
@@ -45,128 +47,226 @@ export function createTitanRig(titanId, config) {
   const shinLen = legLen * 0.48;
   const hipY = legLen;
 
-  const torsoH = 6.8 * s;
-  const torsoW = 4.6 * s * b.torsoWidth;
-  const torsoD = 2.9 * s * b.torsoDepth;
+  const torsoH = 6.9 * s;
+  const torsoW = 4.4 * s * b.torsoWidth;
+  const torsoD = 2.75 * s * b.torsoDepth;
 
-  const armTotal = 8.8 * s * b.armLength;
+  const armTotal = 8.9 * s * b.armLength;
   const upperArmLen = armTotal * 0.48;
   const forearmLen = armTotal * 0.52;
-  const armR = 0.82 * s * b.armThickness;
+  const armR = 0.78 * s * b.armThickness;
 
-  // Hips (pelvis root)
+  // ── Hips / Pelvis ──
   const hips = new THREE.Group();
   hips.position.y = hipY;
   root.add(hips);
 
   const pelvisMesh = tagMesh(
-    new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.84, 1.8 * s, torsoD * 0.85), muscleMat),
+    new THREE.Mesh(new THREE.SphereGeometry(torsoW * 0.44, 14, 10), skinMat),
     'torso'
   );
+  pelvisMesh.scale.set(1.0, 0.52, (torsoD / torsoW) * 0.98);
   hips.add(pelvisMesh);
 
-  // Spine / Chest
+  // ── Spine / Sculpted Torso ──
   const spine = new THREE.Group();
-  spine.position.y = 0.9 * s;
+  spine.position.y = 0.75 * s;
   hips.add(spine);
 
-  const lowerTorso = tagMesh(
-    new THREE.Mesh(new THREE.CylinderGeometry(torsoW * 0.46, torsoW * 0.38, torsoH * 0.48, 8), muscleMat),
+  // Tapered waist / abdomen
+  const abdomen = tagMesh(
+    new THREE.Mesh(new THREE.CylinderGeometry(torsoW * 0.42, torsoW * 0.34, torsoH * 0.48, 14), skinMat),
     'torso'
   );
-  lowerTorso.position.y = torsoH * 0.24;
-  spine.add(lowerTorso);
+  abdomen.scale.set(1.0, 1.0, 0.68);
+  abdomen.position.y = torsoH * 0.24;
+  spine.add(abdomen);
 
-  const chestMesh = tagMesh(
-    new THREE.Mesh(new THREE.BoxGeometry(torsoW, torsoH * 0.58, torsoD), skinMat),
-    'torso'
-  );
-  chestMesh.position.y = torsoH * 0.72;
-  spine.add(chestMesh);
+  // Sculpted abdominal muscle pads
+  for (let row = 0; row < 3; row++) {
+    [-0.14, 0.14].forEach((ax) => {
+      const abPad = new THREE.Mesh(new THREE.SphereGeometry(0.42 * s * b.torsoWidth, 8, 6), muscleMat);
+      abPad.scale.set(1.05, 0.72, 0.52);
+      abPad.position.set(ax * torsoW, torsoH * (0.14 + row * 0.13), torsoD * 0.38);
+      spine.add(abPad);
+    });
+  }
 
-  // Rib/muscle armor plates for Wall Titan or silhouette detail
-  const chestPlate = tagMesh(
-    new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.85, torsoH * 0.34, torsoD * 1.12), muscleMat),
+  // Broad anatomical ribcage
+  const ribcage = tagMesh(
+    new THREE.Mesh(new THREE.SphereGeometry(torsoW * 0.54, 16, 12), skinMat),
     'torso'
   );
-  chestPlate.position.y = torsoH * 0.75;
-  spine.add(chestPlate);
+  ribcage.scale.set(1.02, (torsoH * 0.6) / (torsoW * 0.96), (torsoD * 0.56) / (torsoW * 0.54));
+  ribcage.position.set(0, torsoH * 0.68, 0.08 * s);
+  spine.add(ribcage);
+
+  // Sculpted pectorals
+  [-0.23, 0.23].forEach((px) => {
+    const pec = tagMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(torsoW * 0.24, 12, 8), muscleMat),
+      'torso'
+    );
+    pec.scale.set(1.18, 0.85, 0.56);
+    pec.position.set(px * torsoW, torsoH * 0.76, torsoD * 0.45);
+    spine.add(pec);
+  });
+
+  // Trapezius & neck column
+  const traps = tagMesh(
+    new THREE.Mesh(new THREE.ConeGeometry(torsoW * 0.42, torsoH * 0.28, 12), muscleMat),
+    'torso'
+  );
+  traps.scale.set(1.0, 1.0, 0.65);
+  traps.position.set(0, torsoH * 0.98, -0.05 * s);
+  spine.add(traps);
+
+  const neck = tagMesh(
+    new THREE.Mesh(new THREE.CylinderGeometry(0.75 * s * b.headScale, 1.05 * s * b.headScale, 1.3 * s, 10), skinMat),
+    'head'
+  );
+  neck.position.set(0, torsoH + 0.22 * s, 0.08 * s);
+  spine.add(neck);
+
+  // Extra rocky shoulder/back ridges for Rock Titan
+  if (config.id === 'rock') {
+    for (let i = -2; i <= 2; i++) {
+      const ridge = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * s, 0), muscleMat);
+      ridge.position.set(i * 0.85 * s, torsoH * 0.84 - Math.abs(i) * 0.25 * s, -torsoD * 0.48);
+      ridge.scale.set(1.1, 1.35, 0.85);
+      spine.add(ridge);
+    }
+  }
 
   const torsoAnchor = new THREE.Object3D();
-  torsoAnchor.position.set(0, torsoH * 0.65, torsoD * 0.52);
+  torsoAnchor.position.set(0, torsoH * 0.66, torsoD * 0.58);
   spine.add(torsoAnchor);
 
-  // Head
+  // ── Sculpted Head (cranium, brow, jaw, teeth, sunken glowing eyes) ──
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, torsoH + 0.35 * s, 0.2 * s);
+  headGroup.position.set(0, torsoH + 0.65 * s, 0.16 * s);
   spine.add(headGroup);
 
-  const headR = 1.55 * s * b.headScale;
+  const headR = 1.48 * s * b.headScale;
   const cranium = tagMesh(
-    new THREE.Mesh(new THREE.DodecahedronGeometry(headR, 1), skinMat),
+    new THREE.Mesh(new THREE.SphereGeometry(headR, 16, 14), skinMat),
     'head'
   );
-  cranium.position.y = headR * 0.95;
-  cranium.scale.set(0.92, 1.12, 1.0);
+  cranium.scale.set(0.86, 1.08, 0.98);
+  cranium.position.y = headR * 0.96;
   headGroup.add(cranium);
 
+  // Brow ridge
+  const brow = new THREE.Mesh(new THREE.CapsuleGeometry(headR * 0.18, headR * 0.78, 6, 8), muscleMat);
+  brow.rotation.z = Math.PI / 2;
+  brow.position.set(0, headR * 1.18, headR * 0.78);
+  headGroup.add(brow);
+
+  // Cheekbones
+  [-0.52, 0.52].forEach((cx) => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.28, 8, 6), skinMat);
+    cheek.position.set(cx * headR, headR * 0.78, headR * 0.68);
+    headGroup.add(cheek);
+  });
+
+  // Lower jaw & roaring mouth cavity
   const jaw = tagMesh(
-    new THREE.Mesh(new THREE.BoxGeometry(headR * 1.15, headR * 0.75, headR * 1.05), muscleMat),
+    new THREE.Mesh(new THREE.CapsuleGeometry(headR * 0.42, headR * 0.44, 6, 10), skinMat),
     'head'
   );
-  jaw.position.set(0, headR * 0.3, headR * 0.28);
+  jaw.rotation.z = Math.PI / 2;
+  jaw.position.set(0, headR * 0.26, headR * 0.34);
   headGroup.add(jaw);
 
-  // Hair cap
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(headR * 1.04, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
-  hair.position.set(0, headR * 1.12, -headR * 0.08);
-  headGroup.add(hair);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(headR * 0.86, headR * 0.36, headR * 0.4), mouthMat);
+  mouth.position.set(0, headR * 0.52, headR * 0.76);
+  headGroup.add(mouth);
 
-  // Glowing eyes (facing -Z in local rig space? Wait: Titans face -Z when walking from +Z to z=0,
-  // OR we rotate root.rotation.y = Math.PI so local +Z is forward! Let's make local +Z = forward!)
-  [-0.42, 0.42].forEach((ex) => {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(headR * 0.3, headR * 0.16, headR * 0.2), eyeMat);
-    eye.position.set(ex * headR, headR * 1.02, headR * 0.88);
+  // Upper & lower teeth rows
+  for (let i = -2; i <= 2; i++) {
+    const tTop = new THREE.Mesh(new THREE.BoxGeometry(headR * 0.13, headR * 0.12, headR * 0.1), teethMat);
+    tTop.position.set(i * headR * 0.16, headR * 0.63, headR * 0.92);
+    headGroup.add(tTop);
+
+    const tBot = new THREE.Mesh(new THREE.BoxGeometry(headR * 0.13, headR * 0.11, headR * 0.1), teethMat);
+    tBot.position.set(i * headR * 0.16, headR * 0.41, headR * 0.9);
+    headGroup.add(tBot);
+  }
+
+  // Sunken glowing eyes
+  [-0.36, 0.36].forEach((ex) => {
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.19, 8, 6), mouthMat);
+    socket.position.set(ex * headR, headR * 1.02, headR * 0.8);
+    headGroup.add(socket);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.1, 8, 6), eyeMat);
+    eye.position.set(ex * headR, headR * 1.02, headR * 0.94);
     headGroup.add(eye);
   });
 
+  // Layered hair mane (Attack & Rock Titans; Wall Titan is flayed colossal)
+  if (config.id !== 'wall') {
+    const hairCap = new THREE.Mesh(
+      new THREE.SphereGeometry(headR * 1.03, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      hairMat
+    );
+    hairCap.scale.set(0.9, 1.06, 1.02);
+    hairCap.position.set(0, headR * 1.06, -headR * 0.06);
+    headGroup.add(hairCap);
+
+    // Trailing locks down the back of the head
+    for (let i = -2; i <= 2; i++) {
+      const lock = new THREE.Mesh(new THREE.ConeGeometry(headR * 0.28, headR * 1.25, 6), hairMat);
+      lock.position.set(i * headR * 0.28, headR * 0.55, -headR * 0.72);
+      lock.rotation.x = 0.22;
+      headGroup.add(lock);
+    }
+  }
+
   const headAnchor = new THREE.Object3D();
-  headAnchor.position.set(0, headR * 0.95, 0);
+  headAnchor.position.set(0, headR * 0.98, 0);
   headGroup.add(headAnchor);
 
-  // Helper to build an arm chain
+  // ── Sculpted Arms & Multi-Fingered Hands ──
   function buildArm(side) {
-    const dir = side === 'left' ? 1 : -1; // local +Z is forward, so +X is left
+    const dir = side === 'left' ? 1 : -1;
     const shoulderName = side === 'left' ? 'leftShoulder' : 'rightShoulder';
     const handName = side === 'left' ? 'leftHand' : 'rightHand';
 
     const shoulder = new THREE.Group();
-    shoulder.position.set(dir * (torsoW * 0.56 + armR * 0.45), torsoH * 0.9, 0);
+    shoulder.position.set(dir * (torsoW * 0.56 + armR * 0.4), torsoH * 0.88, 0);
     spine.add(shoulder);
 
+    // Sculpted deltoid cap
     const deltoid = tagMesh(
-      new THREE.Mesh(new THREE.DodecahedronGeometry(armR * 1.48, 0), muscleMat),
+      new THREE.Mesh(new THREE.SphereGeometry(armR * 1.38, 12, 10), muscleMat),
       shoulderName
     );
+    deltoid.scale.set(1.05, 1.18, 0.95);
     shoulder.add(deltoid);
 
     const shoulderAnchor = new THREE.Object3D();
-    shoulderAnchor.position.set(dir * armR * 0.4, armR * 0.35, 0);
+    shoulderAnchor.position.set(dir * armR * 0.5, armR * 0.35, 0);
     shoulder.add(shoulderAnchor);
 
+    // Bicep/tricep capsule
     const upperArm = tagMesh(
-      new THREE.Mesh(new THREE.CylinderGeometry(armR * 1.02, armR * 0.86, upperArmLen, 7), skinMat),
+      new THREE.Mesh(new THREE.CapsuleGeometry(armR * 0.86, upperArmLen * 0.74, 8, 12), skinMat),
       shoulderName
     );
-    upperArm.position.y = -upperArmLen * 0.5;
+    upperArm.position.y = -upperArmLen * 0.52;
     shoulder.add(upperArm);
 
     const elbow = new THREE.Group();
     elbow.position.y = -upperArmLen;
     shoulder.add(elbow);
 
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(armR * 0.78, 10, 8), skinMat);
+    elbow.add(elbowJoint);
+
+    // Tapered forearm
     const forearm = tagMesh(
-      new THREE.Mesh(new THREE.CylinderGeometry(armR * 0.88, armR * 0.72, forearmLen, 7), skinMat),
+      new THREE.Mesh(new THREE.CylinderGeometry(armR * 0.84, armR * 0.58, forearmLen, 12), skinMat),
       handName
     );
     forearm.position.y = -forearmLen * 0.5;
@@ -176,15 +276,35 @@ export function createTitanRig(titanId, config) {
     hand.position.y = -forearmLen;
     elbow.add(hand);
 
-    const fist = tagMesh(
-      new THREE.Mesh(new THREE.BoxGeometry(armR * 1.7, armR * 2.1, armR * 1.6), muscleMat),
+    // Palm
+    const palm = tagMesh(
+      new THREE.Mesh(new THREE.BoxGeometry(armR * 1.35, armR * 1.45, armR * 0.78), muscleMat),
       handName
     );
-    fist.position.y = -armR * 0.75;
-    hand.add(fist);
+    palm.position.y = -armR * 0.65;
+    hand.add(palm);
+
+    // 4 fingers + thumb
+    for (let f = 0; f < 4; f++) {
+      const fx = (-0.48 + f * 0.32) * armR;
+      const finger = new THREE.Mesh(
+        new THREE.CapsuleGeometry(armR * 0.16, armR * 0.85, 4, 6),
+        skinMat
+      );
+      finger.position.set(fx, -armR * 1.65, armR * 0.14);
+      finger.rotation.x = 0.22;
+      hand.add(finger);
+    }
+    const thumb = new THREE.Mesh(
+      new THREE.CapsuleGeometry(armR * 0.19, armR * 0.65, 4, 6),
+      skinMat
+    );
+    thumb.position.set(-dir * armR * 0.72, -armR * 0.85, armR * 0.36);
+    thumb.rotation.z = dir * 0.65;
+    hand.add(thumb);
 
     const handAnchor = new THREE.Object3D();
-    handAnchor.position.set(0, -armR * 0.7, 0);
+    handAnchor.position.set(0, -armR * 0.85, 0);
     hand.add(handAnchor);
 
     return { shoulder, elbow, hand, shoulderAnchor, handAnchor };
@@ -197,30 +317,30 @@ export function createTitanRig(titanId, config) {
   let heldBoulder = null;
   if (config.id === 'rock') {
     const boulderMat = new THREE.MeshStandardMaterial({
-      color: 0x625a52,
+      color: 0x5d554d,
       roughness: 0.94,
       flatShading: true,
     });
-    heldBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2, 0), boulderMat);
-    heldBoulder.position.set(0, -1.6 * s, 0.8 * s);
+    heldBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(2.25, 1), boulderMat);
+    heldBoulder.position.set(0, -1.7 * s, 0.9 * s);
     heldBoulder.castShadow = true;
     heldBoulder.visible = false;
     rightArm.hand.add(heldBoulder);
   }
 
-  // Helper to build a leg chain
+  // ── Sculpted Legs (quads, kneecaps, calves, arched feet) ──
   function buildLeg(side) {
     const dir = side === 'left' ? 1 : -1;
     const kneeName = side === 'left' ? 'leftKnee' : 'rightKnee';
     const footName = side === 'left' ? 'leftFoot' : 'rightFoot';
-    const legR = 1.05 * s * (0.5 + b.torsoWidth * 0.5);
+    const legR = 1.02 * s * (0.5 + b.torsoWidth * 0.5);
 
     const hip = new THREE.Group();
-    hip.position.set(dir * torsoW * 0.28, -0.4 * s, 0);
+    hip.position.set(dir * torsoW * 0.27, -0.35 * s, 0);
     hips.add(hip);
 
     const thigh = tagMesh(
-      new THREE.Mesh(new THREE.CylinderGeometry(legR * 1.08, legR * 0.88, thighLen, 7), skinMat),
+      new THREE.Mesh(new THREE.CylinderGeometry(legR * 1.08, legR * 0.8, thighLen, 12), skinMat),
       kneeName
     );
     thigh.position.y = -thighLen * 0.5;
@@ -231,35 +351,44 @@ export function createTitanRig(titanId, config) {
     hip.add(knee);
 
     const kneeCap = tagMesh(
-      new THREE.Mesh(new THREE.DodecahedronGeometry(legR * 0.98, 0), muscleMat),
+      new THREE.Mesh(new THREE.SphereGeometry(legR * 0.84, 10, 8), muscleMat),
       kneeName
     );
+    kneeCap.scale.set(0.95, 1.05, 1.05);
     knee.add(kneeCap);
 
     const kneeAnchor = new THREE.Object3D();
-    kneeAnchor.position.set(0, 0, legR * 0.72);
+    kneeAnchor.position.set(0, 0, legR * 0.82);
     knee.add(kneeAnchor);
 
-    const shin = tagMesh(
-      new THREE.Mesh(new THREE.CylinderGeometry(legR * 0.86, legR * 0.7, shinLen, 7), skinMat),
+    // Muscular upper calf + tapered ankle
+    const calf = tagMesh(
+      new THREE.Mesh(new THREE.CylinderGeometry(legR * 0.86, legR * 0.58, shinLen, 12), skinMat),
       footName
     );
-    shin.position.y = -shinLen * 0.5;
-    knee.add(shin);
+    calf.position.y = -shinLen * 0.5;
+    knee.add(calf);
+
+    const calfMuscle = new THREE.Mesh(new THREE.SphereGeometry(legR * 0.68, 10, 8), muscleMat);
+    calfMuscle.scale.set(0.88, 1.45, 0.9);
+    calfMuscle.position.set(0, -shinLen * 0.34, -legR * 0.28);
+    knee.add(calfMuscle);
 
     const foot = new THREE.Group();
     foot.position.y = -shinLen;
     knee.add(foot);
 
-    const footMesh = tagMesh(
-      new THREE.Mesh(new THREE.BoxGeometry(legR * 1.75, legR * 0.95, legR * 2.8), muscleMat),
+    const footArch = tagMesh(
+      new THREE.Mesh(new THREE.CapsuleGeometry(legR * 0.62, legR * 1.45, 6, 10), muscleMat),
       footName
     );
-    footMesh.position.set(0, legR * 0.35, legR * 0.55);
-    foot.add(footMesh);
+    footArch.rotation.x = Math.PI / 2;
+    footArch.scale.set(1.15, 1.0, 0.68);
+    footArch.position.set(0, legR * 0.38, legR * 0.55);
+    foot.add(footArch);
 
     const footAnchor = new THREE.Object3D();
-    footAnchor.position.set(0, legR * 0.5, legR * 1.1);
+    footAnchor.position.set(0, legR * 0.5, legR * 1.15);
     foot.add(footAnchor);
 
     return { hip, knee, foot, kneeAnchor, footAnchor };
@@ -268,38 +397,43 @@ export function createTitanRig(titanId, config) {
   const leftLeg = buildLeg('left');
   const rightLeg = buildLeg('right');
 
-  // Weak Point Visual + Generous Hitbox (attached dynamically to active anchor)
+  // ── Weak Point Core + Halo + Ring + Generous Hitbox ──
   const wpGroup = new THREE.Group();
   wpGroup.visible = false;
 
   const wpCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xffeb55,
+    color: 0xffd24c,
   });
-  const wpCore = new THREE.Mesh(new THREE.OctahedronGeometry(config.weakPointRadius * 0.65, 1), wpCoreMat);
+  const wpCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(config.weakPointRadius * 0.64, 1),
+    wpCoreMat
+  );
   wpGroup.add(wpCore);
 
   const wpHaloMat = new THREE.MeshBasicMaterial({
-    color: 0xff2e1f,
+    color: 0xff3b1f,
     transparent: true,
     opacity: 0.48,
     depthWrite: false,
   });
-  const wpHalo = new THREE.Mesh(new THREE.SphereGeometry(config.weakPointRadius * 1.1, 14, 10), wpHaloMat);
+  const wpHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(config.weakPointRadius * 1.08, 16, 12),
+    wpHaloMat
+  );
   wpGroup.add(wpHalo);
 
   const wpRingMat = new THREE.MeshBasicMaterial({
     color: 0xfff07c,
     side: THREE.DoubleSide,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
   });
   const wpRing = new THREE.Mesh(
-    new THREE.RingGeometry(config.weakPointRadius * 1.12, config.weakPointRadius * 1.38, 24),
+    new THREE.RingGeometry(config.weakPointRadius * 1.12, config.weakPointRadius * 1.38, 28),
     wpRingMat
   );
   wpGroup.add(wpRing);
 
-  // Slightly generous invisible hitbox sphere for responsive weak-point sniping
   const wpHitbox = new THREE.Mesh(
     new THREE.SphereGeometry(config.weakPointRadius * 1.35, 10, 8),
     new THREE.MeshBasicMaterial({ visible: false })
@@ -321,19 +455,21 @@ export function createTitanRig(titanId, config) {
 
   function updateHealthBar(ratio, isStaggered, name) {
     hpCtx.clearRect(0, 0, 256, 48);
-    // Title
     hpCtx.font = 'bold 16px sans-serif';
     hpCtx.textAlign = 'center';
     hpCtx.fillStyle = isStaggered ? '#ffd447' : '#f4eee6';
     hpCtx.fillText(isStaggered ? `${name.toUpperCase()} [STAGGERED]` : name.toUpperCase(), 128, 17);
-    // Track
     hpCtx.fillStyle = 'rgba(15, 12, 10, 0.8)';
     hpCtx.fillRect(14, 24, 228, 16);
-    // Fill
     hpCtx.fillStyle = isStaggered ? '#ffbe2e' : '#e03c2f';
     hpCtx.fillRect(17, 27, Math.max(0, Math.round(222 * ratio)), 10);
     hpTex.needsUpdate = true;
   }
+
+  const colorGold = new THREE.Color(0xffd24c);
+  const colorHot = new THREE.Color(0xffffff);
+  const colorHaloBase = new THREE.Color(0xff3b1f);
+  const colorHaloHot = new THREE.Color(0xff9922);
 
   return {
     root,
@@ -366,15 +502,21 @@ export function createTitanRig(titanId, config) {
       halo: wpHalo,
       ring: wpRing,
       hitbox: wpHitbox,
+      setHeat(scale, heat01) {
+        wpGroup.scale.setScalar(scale);
+        wpCoreMat.color.copy(colorGold).lerp(colorHot, heat01);
+        wpHaloMat.color.copy(colorHaloBase).lerp(colorHaloHot, heat01);
+        wpHaloMat.opacity = 0.44 + heat01 * 0.34;
+      },
     },
     heldBoulder,
     hpSprite,
     updateHealthBar,
     setHitFlash(intensity) {
       skinMat.emissive.setHex(0xffffff);
-      skinMat.emissiveIntensity = intensity * 0.45;
+      skinMat.emissiveIntensity = intensity * 0.35;
       muscleMat.emissive.setHex(0xff5533);
-      muscleMat.emissiveIntensity = intensity * 0.35;
+      muscleMat.emissiveIntensity = intensity * 0.28;
     },
   };
 }

@@ -16,6 +16,7 @@ export class Titan {
     this.config = config;
     this.type = config.id;
 
+    this.dayScale = dayScale;
     this.maxHp = Math.round(config.maxHp * dayScale);
     this.hp = this.maxHp;
     this.alive = true;
@@ -42,9 +43,12 @@ export class Titan {
         ? config.minThrowRange + Math.random() * (config.attackRange - config.minThrowRange)
         : config.attackRange;
 
-    // Weak point lifecycle: appears every 8-10s, lasts 4s
+    // Weak point lifecycle: appears every 8-10s, lasts 4s, has internal hidden HP
     this.weakPointActive = false;
     this.weakPointPart = null;
+    this.weakPointMaxHp = config.weakPointHp || 70;
+    this.weakPointHp = this.weakPointMaxHp;
+    this.wpHitPop = 0;
     this.weakPointTimer =
       WEAK_POINT.INITIAL_MIN_DELAY +
       Math.random() * (WEAK_POINT.INITIAL_MAX_DELAY - WEAK_POINT.INITIAL_MIN_DELAY);
@@ -85,43 +89,80 @@ export class Titan {
     this.rig.weakPoint.group.visible = true;
     this.weakPointActive = true;
     this.weakPointPart = part;
+    this.weakPointMaxHp = Math.round((this.config.weakPointHp || 70) * Math.sqrt(this.dayScale));
+    this.weakPointHp = this.weakPointMaxHp;
+    this.wpHitPop = 0;
+    this.rig.weakPoint.setHeat(1.0, 0);
     this.weakPointTimer = WEAK_POINT.ACTIVE_DURATION;
   }
 
   clearWeakPoint() {
     this.weakPointActive = false;
     this.weakPointPart = null;
+    this.wpHitPop = 0;
     this.rig.weakPoint.group.visible = false;
+    this.rig.weakPoint.setHeat(1.0, 0);
     this.weakPointTimer =
       WEAK_POINT.MIN_COOLDOWN +
       Math.random() * (WEAK_POINT.MAX_COOLDOWN - WEAK_POINT.MIN_COOLDOWN);
   }
 
-  takeDamage(amount, hitPart, isWeakPointHit, hitPos, callbacks) {
-    if (!this.alive) return { killed: false, isCrit: false };
+  takeDamage(baseDamage, hitPart, isWeakPointHit, hitPos, callbacks, weakPointMultiplier = 14.0) {
+    if (!this.alive) return { killed: false, hitWeakPoint: false, shattered: false };
 
     const hitActiveWeakPoint =
       this.weakPointActive && (isWeakPointHit || hitPart === this.weakPointPart);
 
-    const finalDamage = Math.round(amount);
-    this.hp = Math.max(0, this.hp - finalDamage);
     this.hitFlash = 1.0;
 
     if (hitActiveWeakPoint) {
-      const wpPos = new THREE.Vector3();
-      this.rig.weakPoint.group.getWorldPosition(wpPos);
-      this.clearWeakPoint();
-      this.triggerStagger();
-      callbacks?.onWeakPointShatter?.(this, wpPos, finalDamage);
+      // Drain internal hidden weak-point HP and pop weak-point scale up for clear hit feedback
+      this.weakPointHp -= baseDamage;
+      this.wpHitPop = Math.min(0.65, this.wpHitPop + 0.36);
+      const progress = Math.min(1, 1 - Math.max(0, this.weakPointHp) / this.weakPointMaxHp);
+
+      if (this.weakPointHp <= 0) {
+        // Weak Point SHATTERED -> massive burst damage + stagger!
+        const shatterDmg = Math.round(baseDamage * weakPointMultiplier);
+        this.hp = Math.max(0, this.hp - shatterDmg);
+        const wpPos = new THREE.Vector3();
+        this.rig.weakPoint.group.getWorldPosition(wpPos);
+        this.clearWeakPoint();
+        this.triggerStagger();
+        callbacks?.onWeakPointShatter?.(this, wpPos, shatterDmg);
+
+        if (this.hp <= 0) {
+          this.die(callbacks);
+          return { killed: true, hitWeakPoint: true, shattered: true };
+        }
+        this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name);
+        return { killed: false, hitWeakPoint: true, shattered: true };
+      } else {
+        // Weak Point damaged (not yet broken): deals boosted damage & swells up
+        const tickDmg = Math.round(baseDamage * 2.4);
+        this.hp = Math.max(0, this.hp - tickDmg);
+        callbacks?.onWeakPointHit?.(this, hitPos, tickDmg, progress);
+
+        if (this.hp <= 0) {
+          this.die(callbacks);
+          return { killed: true, hitWeakPoint: true, shattered: false };
+        }
+        this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name);
+        return { killed: false, hitWeakPoint: true, shattered: false };
+      }
     }
+
+    // Standard non-weak-point body hit
+    const finalDamage = Math.round(baseDamage);
+    this.hp = Math.max(0, this.hp - finalDamage);
 
     if (this.hp <= 0) {
       this.die(callbacks);
-      return { killed: true, isCrit: hitActiveWeakPoint };
+      return { killed: true, hitWeakPoint: false, shattered: false };
     }
 
     this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name);
-    return { killed: false, isCrit: hitActiveWeakPoint };
+    return { killed: false, hitWeakPoint: false, shattered: false };
   }
 
   triggerStagger() {
@@ -161,16 +202,20 @@ export class Titan {
       return;
     }
 
-    // Weak point timer
+    // Weak point timer & hit scale-up feedback
     this.weakPointTimer -= dt;
     if (this.weakPointActive) {
-      // Animate pulsing core & billboard ring toward camera
-      const pulse = 1 + Math.sin(performance.now() * 0.014) * 0.16;
-      this.rig.weakPoint.core.scale.setScalar(pulse);
-      this.rig.weakPoint.core.rotation.y += dt * 4;
-      this.rig.weakPoint.core.rotation.x += dt * 2.5;
+      this.wpHitPop = Math.max(0, this.wpHitPop - dt * 2.5);
+      const progress = Math.min(1, 1 - Math.max(0, this.weakPointHp) / this.weakPointMaxHp);
+      const pulseSpeed = 0.014 + progress * 0.018;
+      const pulse = 1 + Math.sin(performance.now() * pulseSpeed) * (0.12 + progress * 0.08);
+      const totalScale = (1.0 + progress * 0.65 + this.wpHitPop) * pulse;
+
+      this.rig.weakPoint.setHeat(totalScale, progress);
+      this.rig.weakPoint.core.rotation.y += dt * (4 + progress * 6);
+      this.rig.weakPoint.core.rotation.x += dt * (2.5 + progress * 4);
       this.rig.weakPoint.ring.lookAt(camera.position);
-      this.rig.weakPoint.ring.rotation.z += dt * 3;
+      this.rig.weakPoint.ring.rotation.z += dt * (3 + progress * 5);
       if (this.weakPointTimer <= 0) {
         this.clearWeakPoint();
       }
