@@ -383,8 +383,11 @@ function createSkinnedTitanRig(titanId, config) {
  * when loaded, falling back gracefully to the procedural anatomical Titan rig.
  */
 export function createTitanRig(titanId, config) {
-  const skinned = createSkinnedTitanRig(titanId, config);
-  if (skinned) return skinned;
+  // Use the original colossal procedural anatomical rig for Wall Titan & Iron Wall Boss
+  if (config.id !== 'wall' && config.id !== 'iron_wall') {
+    const skinned = createSkinnedTitanRig(titanId, config);
+    if (skinned) return skinned;
+  }
 
   const root = new THREE.Group();
   const s = config.height / 20.0; // baseline 20m = 1.0 unit scale

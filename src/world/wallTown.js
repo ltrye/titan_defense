@@ -61,25 +61,29 @@ export function createWallTown(scene) {
   road.receiveShadow = true;
   group.add(road);
 
-  // 2. Main Tall Fortified Wall (left wing, right wing, and arch above the gate)
+  // 2. Main Tall Fortified Wall (split into vertical masonry + top parapet for clean dynamic height upgrades)
   const H = WORLD.WALL_HEIGHT;
   const D = WORLD.WALL_DEPTH;
   const W = WORLD.WALL_WIDTH;
   const GW = WORLD.GATE_WIDTH;
   const GH = WORLD.GATE_HEIGHT;
 
+  const wallVerticalGroup = new THREE.Group();
+  const wallTopGroup = new THREE.Group();
+  group.add(wallVerticalGroup, wallTopGroup);
+
   const wingWidth = (W - GW) / 2;
   const leftWing = new THREE.Mesh(new THREE.BoxGeometry(wingWidth, H, D), wallStoneMat);
   leftWing.position.set(-(GW / 2 + wingWidth / 2), H / 2, 0);
   leftWing.castShadow = true;
   leftWing.receiveShadow = true;
-  group.add(leftWing);
+  wallVerticalGroup.add(leftWing);
 
   const rightWing = new THREE.Mesh(new THREE.BoxGeometry(wingWidth, H, D), wallStoneMat);
   rightWing.position.set(GW / 2 + wingWidth / 2, H / 2, 0);
   rightWing.castShadow = true;
   rightWing.receiveShadow = true;
-  group.add(rightWing);
+  wallVerticalGroup.add(rightWing);
 
   // Lintel above the Main Gate
   const lintelHeight = H - GH;
@@ -87,7 +91,7 @@ export function createWallTown(scene) {
   lintel.position.set(0, GH + lintelHeight / 2, 0);
   lintel.castShadow = true;
   lintel.receiveShadow = true;
-  group.add(lintel);
+  wallVerticalGroup.add(lintel);
 
   // Buttresses along outer face for scale and depth
   for (let x = -W / 2 + 6; x <= W / 2 - 6; x += 14) {
@@ -96,7 +100,7 @@ export function createWallTown(scene) {
     buttress.position.set(x, (H - 0.8) / 2, D / 2 + 0.8);
     buttress.castShadow = true;
     buttress.receiveShadow = true;
-    group.add(buttress);
+    wallVerticalGroup.add(buttress);
   }
 
   // Gatehouse framing pillars
@@ -105,7 +109,7 @@ export function createWallTown(scene) {
     pillar.position.set(px, (H + 1.8) / 2, 0.4);
     pillar.castShadow = true;
     pillar.receiveShadow = true;
-    group.add(pillar);
+    wallVerticalGroup.add(pillar);
   });
 
   // Parapet walkway trim & front battlements (crenellations)
@@ -113,19 +117,19 @@ export function createWallTown(scene) {
   frontLip.position.set(0, H + 0.42, D / 2 - 0.35);
   frontLip.castShadow = true;
   frontLip.receiveShadow = true;
-  group.add(frontLip);
+  wallTopGroup.add(frontLip);
 
   const backLip = new THREE.Mesh(new THREE.BoxGeometry(W, 0.75, 0.55), wallTrimMat);
   backLip.position.set(0, H + 0.37, -D / 2 + 0.28);
   backLip.castShadow = true;
   backLip.receiveShadow = true;
-  group.add(backLip);
+  wallTopGroup.add(backLip);
 
   for (let x = -W / 2 + 1.5; x <= W / 2 - 1.5; x += 3.6) {
     const merlon = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.85, 0.75), wallTrimMat);
     merlon.position.set(x, H + 1.12, D / 2 - 0.35);
     merlon.castShadow = true;
-    group.add(merlon);
+    wallTopGroup.add(merlon);
   }
 
   // Flanking corner bastions / watchtowers to frame the wall
@@ -134,13 +138,13 @@ export function createWallTown(scene) {
     tower.position.set(tx, (H + 7) / 2, 0);
     tower.castShadow = true;
     tower.receiveShadow = true;
-    group.add(tower);
+    wallVerticalGroup.add(tower);
 
     const roof = new THREE.Mesh(new THREE.ConeGeometry(8.2, 6.5, 4), roofMat);
     roof.rotation.y = Math.PI / 4;
     roof.position.set(tx, H + 10.2, 0);
     roof.castShadow = true;
-    group.add(roof);
+    wallTopGroup.add(roof);
   });
 
   // Side perimeter walls curving back around the town
@@ -148,14 +152,14 @@ export function createWallTown(scene) {
     const sideWall = new THREE.Mesh(new THREE.BoxGeometry(D, H, 95), wallStoneMat);
     sideWall.position.set(sx, H / 2, -52);
     sideWall.receiveShadow = true;
-    group.add(sideWall);
+    wallVerticalGroup.add(sideWall);
   });
 
   // Horizontal masonry courses along outer wall face for dramatic vertical scale
   [H * 0.25, H * 0.5, H * 0.75].forEach((cy) => {
     const course = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 0.5, D + 0.35), wallTrimMat);
     course.position.set(0, cy, 0);
-    group.add(course);
+    wallVerticalGroup.add(course);
   });
 
   // Crimson Garrison banners hanging down the towering outer wall (scale reference cues)
@@ -167,13 +171,13 @@ export function createWallTown(scene) {
   [-24, -12, 12, 24].forEach((bx) => {
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 7.2), bannerMat);
     banner.position.set(bx, H - 5.2, D / 2 + 0.14);
-    group.add(banner);
+    wallTopGroup.add(banner);
   });
 
   // 3. The Main Gate (destructible centerpiece)
   const gateGroup = new THREE.Group();
   gateGroup.position.set(0, 0, D / 2 - 0.9);
-  group.add(gateGroup);
+  wallVerticalGroup.add(gateGroup);
 
   const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(GW / 2 - 0.15, GH, 1.1), gateWoodMat);
   leftDoor.position.set(-GW / 4, GH / 2, 0);
@@ -451,6 +455,13 @@ export function createWallTown(scene) {
   return {
     group,
     gatePosition: new THREE.Vector3(0, GH * 0.45, D / 2),
+    setWallHeight(newHeight) {
+      const targetH = Math.max(H, newHeight);
+      const ratio = targetH / H;
+      wallVerticalGroup.scale.y = ratio;
+      wallTopGroup.position.y = targetH - H;
+      this.gatePosition.y = GH * ratio * 0.45;
+    },
     upgradeEnvironmentProps() {
       populateEnvironmentProps();
     },

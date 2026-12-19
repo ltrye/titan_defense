@@ -46,6 +46,14 @@ export class HudController {
       upgradeOverlay: document.getElementById('upgrade-overlay'),
       upgradeCards: document.getElementById('upgrade-cards'),
       clearedDayNum: document.getElementById('cleared-day-num'),
+      shopOverlay: document.getElementById('shop-overlay'),
+      shopDayNum: document.getElementById('shop-day-num'),
+      shopGoldVal: document.getElementById('shop-gold-val'),
+      shopWallHeight: document.getElementById('shop-wall-height'),
+      shopTitanScale: document.getElementById('shop-titan-scale'),
+      shopGapMult: document.getElementById('shop-gap-mult'),
+      shopGrid: document.getElementById('shop-grid'),
+      btnShopContinue: document.getElementById('btn-shop-continue'),
       gameoverOverlay: document.getElementById('gameover-overlay'),
       gameoverReason: document.getElementById('gameover-reason'),
       gameoverStats: document.getElementById('gameover-stats'),
@@ -76,6 +84,9 @@ export class HudController {
     this.el.titleOverlay.classList.toggle('hidden', mode !== 'title');
     this.el.pauseOverlay.classList.toggle('hidden', mode !== 'paused');
     this.el.upgradeOverlay.classList.toggle('hidden', mode !== 'upgrade');
+    if (this.el.shopOverlay) {
+      this.el.shopOverlay.classList.toggle('hidden', mode !== 'shop');
+    }
     this.el.gameoverOverlay.classList.toggle('hidden', mode !== 'gameover');
     this.el.hud.classList.toggle('hidden', mode === 'title');
   }
@@ -268,6 +279,42 @@ export class HudController {
     }
 
     this.showScreen('upgrade');
+  }
+
+  showShop(state, nextSizeScale, sampleGapMult, items, onBuy, onContinue) {
+    if (!this.el.shopOverlay) return;
+    this.el.shopDayNum.textContent = String(state.day);
+    this.el.shopGoldVal.textContent = String(Math.floor(state.gold));
+    this.el.shopWallHeight.textContent = `${state.wallHeight.toFixed(1)}m`;
+    this.el.shopTitanScale.textContent = `${nextSizeScale.toFixed(2)}×`;
+    this.el.shopGapMult.textContent = `${sampleGapMult.toFixed(2)}×`;
+    this.el.btnShopContinue.textContent = `CONTINUE TO DAY ${state.day + 1}`;
+    this.el.btnShopContinue.onclick = () => onContinue();
+
+    this.el.shopGrid.innerHTML = '';
+    for (const item of items) {
+      const cost = item.getCost(state);
+      const canAfford = state.gold >= cost;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className =
+        item.id === 'wall_height' || item.id === 'wall_health'
+          ? 'shop-item featured'
+          : 'shop-item';
+      btn.disabled = !canAfford;
+      btn.innerHTML = `
+        <div>
+          <div class="shop-item-tag">${item.tag}</div>
+          <div class="shop-item-title">${item.title}</div>
+          <div class="shop-item-desc">${item.getDesc(state)}</div>
+        </div>
+        <div class="shop-item-price">${cost}G</div>
+      `;
+      btn.addEventListener('click', () => onBuy(item, cost));
+      this.el.shopGrid.appendChild(btn);
+    }
+
+    this.showScreen('shop');
   }
 
   showGameOver(reason, day, kills) {

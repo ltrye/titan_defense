@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { BASE_STATS, TITAN_RAGE } from './config/constants.js';
-import { rollUpgradeChoices } from './config/upgrades.js';
+import { BASE_STATS, TITAN_RAGE, WORLD } from './config/constants.js';
+import { rollUpgradeChoices, SHOP_ITEMS } from './config/upgrades.js';
 import { createSceneContext } from './engine/scene.js';
 import { audio } from './engine/audio.js';
 import { ParticleSystem } from './engine/particles.js';
@@ -10,15 +10,20 @@ import { PlayerController } from './entities/player.js';
 import { BoneTitanController } from './entities/boneTitan.js';
 import { SquadManager } from './entities/squad.js';
 import { ProjectileManager } from './entities/projectiles.js';
-import { WaveManager } from './systems/waveManager.js';
+import { WaveManager, getTitanSizeScaleForDay } from './systems/waveManager.js';
 import { HudController } from './systems/hud.js';
 import { TouchControls } from './systems/touchControls.js';
 
 function createFreshRunState() {
-  const startFullRage = new URLSearchParams(window.location.search).get('rage') === '1';
+  const params = new URLSearchParams(window.location.search);
+  const startFullRage = params.get('rage') === '1';
+  const startShop = params.get('shop') === '1';
   return {
     day: 1,
     kills: 0,
+    gold: startShop ? 420 : 0,
+    wallHeight: WORLD.WALL_HEIGHT,
+    shopCounts: {},
     squadMaxHp: BASE_STATS.SQUAD_MAX_HP,
     squadHp: BASE_STATS.SQUAD_MAX_HP,
     gateMaxHp: BASE_STATS.GATE_MAX_HP,
@@ -200,10 +205,18 @@ class TitanDefenseGame {
     this._clearEntities();
     this.touchControls.reset();
     this.state = createFreshRunState();
+    this.wallTown.setWallHeight(this.state.wallHeight);
     this.wallTown.setGateHealthRatio(1);
+    this.squad.setWallHeight(this.state.wallHeight);
     this.squad.setSoldierCount(this.state.soldierCount);
     this.player.reset(this.state);
-    const startBoss = new URLSearchParams(window.location.search).get('boss') === '1';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shop') === '1') {
+      this.state.day = 4;
+      this._openFortressShop();
+      return;
+    }
+    const startBoss = params.get('boss') === '1';
     this._beginDay(startBoss ? 5 : 1);
   }
 
@@ -401,6 +414,8 @@ class TitanDefenseGame {
 
   _onTitanKilled(titan, byPlayer = false) {
     this.state.kills += 1;
+    const goldReward = titan.isIronWall ? 220 : titan.type === 'wall' ? 60 : 35;
+    this.state.gold += goldReward;
     audio.playTitanDeath();
 
     if (byPlayer) {
@@ -896,11 +911,19 @@ class TitanDefenseGame {
 
   _openDayUpgrades() {
     this._endTitanRage(false);
-    this.mode = 'upgrade';
+    this.state.gold += 50; // Day survived supply bonus
     this.hitstopTimer = 0;
     this.touchControls.reset();
     this.player.exitPointerLock();
     this.hud.updateBossBar(null);
+
+    // Every 4th day (Day 4, 8, 12, ...): open the Fortress Shop to upgrade Wall Height, Wall HP, and Garrison!
+    if (this.state.day % 4 === 0) {
+      this._openFortressShop();
+      return;
+    }
+
+    this.mode = 'upgrade';
     const choices = rollUpgradeChoices(3);
     this.hud.showUpgrades(this.state.day, choices, (picked) => {
       picked.apply(this.state);
@@ -910,6 +933,45 @@ class TitanDefenseGame {
       this.player.isReloading = false;
       this._beginDay(this.state.day + 1);
     });
+  }
+
+  _openFortressShop() {
+    this.mode = 'shop';
+    const nextDay = this.state.day + 1;
+    const nextSizeScale = getTitanSizeScaleForDay(nextDay);
+
+    const renderShop = () => {
+      // Sample height-gap damage multiplier against a standard Attack Titan (34.3m base) on nextDay
+      const baseAttackH = 34.3;
+      const extraGap = (baseAttackH * nextSizeScale - this.state.wallHeight) - (baseAttackH - WORLD.WALL_HEIGHT);
+      const sampleGapMult = Math.max(0.65, 1.0 + extraGap * 0.032);
+
+      this.hud.showShop(
+        this.state,
+        nextSizeScale,
+        sampleGapMult,
+        SHOP_ITEMS,
+        (item, cost) => {
+          if (this.state.gold < cost) return;
+          this.state.gold -= cost;
+          item.apply(this.state);
+          this.wallTown.setWallHeight(this.state.wallHeight);
+          this.wallTown.setGateHealthRatio(this.state.gateHp / this.state.gateMaxHp);
+          this.player.setWallHeight(this.state.wallHeight);
+          this.squad.setWallHeight(this.state.wallHeight);
+          this.squad.setSoldierCount(this.state.soldierCount);
+          audio.playRageReady();
+          renderShop();
+        },
+        () => {
+          this.player.ammo = this.state.magSize;
+          this.player.isReloading = false;
+          this._beginDay(nextDay);
+        }
+      );
+    };
+
+    renderShop();
   }
 
   _getReticleTargetState() {
@@ -1002,6 +1064,7 @@ class TitanDefenseGame {
 
       const titanContext = {
         playerX: this.player.rig.root.position.x,
+        wallHeight: this.state.wallHeight,
         boneTitanPos: this.rageActive ? this.boneTitan.getPosition() : null,
         boneTitanHeight: this.boneTitan.height,
         allTitans: this.titans,

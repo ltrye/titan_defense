@@ -3,6 +3,11 @@ import { WORLD } from '../config/constants.js';
 import { TITAN_TYPES } from '../config/titans.js';
 import { Titan } from '../entities/titan.js';
 
+export function getTitanSizeScaleForDay(day) {
+  // Day 1 = 1.0x -> Day 10 = 2.0x (linear growth each day)
+  return 1 + Math.max(0, day - 1) / 9;
+}
+
 export class WaveManager {
   constructor(scene) {
     this.scene = scene;
@@ -25,10 +30,9 @@ export class WaveManager {
     } else if (day === 1) {
       // Day 1 includes all 3 archetypes so the player experiences the full core loop immediately
       this.spawnQueue = ['attack', 'rock', 'attack', 'wall', 'rock'];
-    } else if (day === 2) {
-      this.spawnQueue = ['attack', 'attack', 'rock', 'wall', 'attack', 'rock', 'wall'];
     } else {
-      const total = 5 + day * 2;
+      // Spawn count increase halved (grows by +1/day instead of +2/day)
+      const total = 5 + (day - 1);
       for (let i = 0; i < total; i++) {
         const r = Math.random();
         if (r < 0.44) this.spawnQueue.push('attack');
@@ -56,7 +60,7 @@ export class WaveManager {
   update(dt, activeTitans, onSpawnAlert) {
     if (this.spawnQueue.length === 0) return;
 
-    const maxConcurrent = Math.min(8, 3 + Math.floor(this.day * 0.8));
+    const maxConcurrent = Math.min(7, 3 + Math.floor((this.day - 1) * 0.45));
     const aliveCount = activeTitans.filter((t) => t.alive).length;
     if (aliveCount >= maxConcurrent) return;
 
@@ -64,9 +68,21 @@ export class WaveManager {
     if (this.spawnTimer <= 0) {
       const typeKey = this.spawnQueue.shift();
       const cfg = TITAN_TYPES[typeKey];
+
+      // Titan HP increase doubled (+32%/day normal, +90%/tier boss) to compensate for fewer spawns
       const dayScale = cfg.isBoss
-        ? 1 + (Math.max(1, Math.floor(this.day / 5)) - 1) * 0.45
-        : 1 + (this.day - 1) * 0.16;
+        ? 1 + (Math.max(1, Math.floor(this.day / 5)) - 1) * 0.9
+        : 1 + (this.day - 1) * 0.32;
+
+      // Titan physical height grows each day, reaching 2x original size on Day 10
+      const sizeScale = getTitanSizeScaleForDay(this.day);
+      const scaledCfg = {
+        ...cfg,
+        baseHeight: cfg.height,
+        height: cfg.height * sizeScale,
+        weakPointRadius: cfg.weakPointRadius * Math.pow(sizeScale, 0.72),
+        mass: (cfg.mass || 1.2) * Math.pow(sizeScale, 0.5),
+      };
 
       const spawnX = cfg.isBoss
         ? 0
@@ -79,7 +95,7 @@ export class WaveManager {
 
       const titan = new Titan(
         this.scene,
-        cfg,
+        scaledCfg,
         new THREE.Vector3(spawnX, 0, spawnZ),
         dayScale
       );
@@ -87,14 +103,14 @@ export class WaveManager {
 
       if (cfg.isBoss) {
         onSpawnAlert?.(
-          `BOSS DAY ${this.day} — ${cfg.name.toUpperCase()} APPROACHES! BREAK 2 WEAK POINTS TO EXPOSE HIS KNEES!`,
+          `BOSS DAY ${this.day} — ${cfg.name.toUpperCase()} APPROACHES!`,
           true
         );
       } else if (typeKey === 'wall') {
         onSpawnAlert?.('WARNING: COLOSSAL WALL TITAN APPROACHING THE MAIN GATE!', false);
       }
 
-      const baseInterval = Math.max(2.1, 4.6 - this.day * 0.25);
+      const baseInterval = Math.max(2.3, 4.6 - this.day * 0.18);
       this.spawnTimer = baseInterval * (0.75 + Math.random() * 0.5);
     }
   }

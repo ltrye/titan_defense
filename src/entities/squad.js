@@ -6,6 +6,14 @@ export class SquadManager {
   constructor(scene) {
     this.scene = scene;
     this.soldiers = [];
+    this.wallHeight = WORLD.WALL_HEIGHT;
+  }
+
+  setWallHeight(h) {
+    this.wallHeight = h;
+    for (const s of this.soldiers) {
+      s.rig.root.position.y = h;
+    }
   }
 
   setSoldierCount(count) {
@@ -23,7 +31,7 @@ export class SquadManager {
       if (Math.abs(x) < 3.2) x += x >= 0 ? 3.5 : -3.5;
 
       const rig = createSoldierRig({ isLeader: false });
-      rig.root.position.set(x, WORLD.WALL_HEIGHT, 1.35 + (i % 2) * 0.3);
+      rig.root.position.set(x, this.wallHeight, 1.35 + (i % 2) * 0.3);
       this.scene.add(rig.root);
 
       this.soldiers.push({

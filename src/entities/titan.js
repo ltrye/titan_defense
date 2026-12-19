@@ -729,12 +729,26 @@ export class Titan {
     this._applyCurrentFlinch();
   }
 
+  getHeightGapDamageMult(wallHeight = WORLD.WALL_HEIGHT) {
+    const baseHeight = this.config.baseHeight || this.config.height;
+    const baseGap = baseHeight - WORLD.WALL_HEIGHT;
+    const curGap = this.config.height - wallHeight;
+    const extraGap = curGap - baseGap;
+    // Day 1 baseline: extraGap = 0 -> exact 1.0x damage; larger gap deals more damage
+    return Math.max(0.65, 1.0 + extraGap * 0.032);
+  }
+
   _executeAttack(context) {
+    const wallHeight = context.wallHeight || WORLD.WALL_HEIGHT;
+    const heightMult = this.getHeightGapDamageMult(wallHeight);
+    const scaledDamage = Math.max(1, Math.round(this.config.damage * heightMult));
+
     if (this.type === 'wall' || this.isIronWall) {
       // Slam the Main Gate
+      const gateImpactY = (WORLD.GATE_HEIGHT * (wallHeight / WORLD.WALL_HEIGHT)) * 0.5;
       context.onGateSlam(
-        this.config.damage,
-        new THREE.Vector3(this.root.position.x * 0.4, WORLD.GATE_HEIGHT * 0.5, WORLD.WALL_DEPTH / 2 + 1)
+        scaledDamage,
+        new THREE.Vector3(this.root.position.x * 0.4, gateImpactY, WORLD.WALL_DEPTH / 2 + 1)
       );
     } else if (this.type === 'attack') {
       // Target Bone Titan if transformed and nearby; otherwise swipe wall soldiers
@@ -753,8 +767,8 @@ export class Titan {
       }
       if (this.root.position.z <= this.stopZ + 8) {
         context.onSquadHit(
-          this.config.damage,
-          new THREE.Vector3(this.root.position.x, WORLD.WALL_HEIGHT + 1.2, 1.5),
+          scaledDamage,
+          new THREE.Vector3(this.root.position.x, wallHeight + 1.2, 1.5),
           'Attack Titan swipe!'
         );
       }
@@ -771,14 +785,14 @@ export class Titan {
           context.boneTitanHeight * 0.52,
           context.boneTitanPos.z + (Math.random() - 0.5) * 6
         );
-        context.onThrowRock(startPos, targetPos, this.config.damage, 'bone_titan');
+        context.onThrowRock(startPos, targetPos, scaledDamage, 'bone_titan');
       } else {
         const targetPos = new THREE.Vector3(
           context.playerX + (Math.random() - 0.5) * 14,
-          WORLD.WALL_HEIGHT + 1.2,
+          wallHeight + 1.2,
           0.5
         );
-        context.onThrowRock(startPos, targetPos, this.config.damage, 'wall');
+        context.onThrowRock(startPos, targetPos, scaledDamage, 'wall');
       }
     }
   }

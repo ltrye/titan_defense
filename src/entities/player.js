@@ -8,8 +8,9 @@ export class PlayerController {
     this.camera = camera;
     this.canvas = canvas;
 
+    this.wallHeight = WORLD.WALL_HEIGHT;
     this.rig = createSoldierRig({ isLeader: true });
-    this.rig.root.position.set(0, WORLD.WALL_HEIGHT, 0.6);
+    this.rig.root.position.set(0, this.wallHeight, 0.6);
     scene.add(this.rig.root);
 
     // Yaw = 0 faces +Z (toward battlefield)
@@ -115,9 +116,15 @@ export class PlayerController {
     }
   }
 
+  setWallHeight(h) {
+    this.wallHeight = h;
+    this.rig.root.position.y = h;
+  }
+
   reset(stats) {
     this._lastStats = stats;
-    this.rig.root.position.set(0, WORLD.WALL_HEIGHT, 0.6);
+    this.wallHeight = stats?.wallHeight || WORLD.WALL_HEIGHT;
+    this.rig.root.position.set(0, this.wallHeight, 0.6);
     this.yaw = 0;
     this.pitch = -0.05;
     this.ammo = stats.magSize;
@@ -237,7 +244,7 @@ export class PlayerController {
         WORLD.WALL_WALK_Z_MIN,
         Math.min(WORLD.WALL_WALK_Z_MAX, this.rig.root.position.z)
       );
-      this.rig.root.position.y = WORLD.WALL_HEIGHT;
+      this.rig.root.position.y = this.wallHeight;
     }
 
     // Smoothly recover recoil, bloom, & FOV punch between shots

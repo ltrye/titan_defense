@@ -92,3 +92,79 @@ export function rollUpgradeChoices(count = 3) {
   }
   return picks;
 }
+
+export const SHOP_ITEMS = [
+  {
+    id: 'wall_height',
+    title: 'Raise Wall Height',
+    tag: 'WALL HEIGHT',
+    getCost: (s) => 110 + (s.shopCounts.wall_height || 0) * 55,
+    getDesc: (s) =>
+      `Build +4.5m taller masonry (${s.wallHeight.toFixed(1)}m → ${(s.wallHeight + 4.5).toFixed(1)}m). Shrinks Titan height-gap damage.`,
+    apply(state) {
+      state.wallHeight += 4.5;
+      state.shopCounts.wall_height = (state.shopCounts.wall_height || 0) + 1;
+    },
+  },
+  {
+    id: 'wall_health',
+    title: 'Reinforce Wall & Gate',
+    tag: 'WALL HP',
+    getCost: (s) => 95 + (s.shopCounts.wall_health || 0) * 45,
+    getDesc: () => '+500 Max Gate HP and repair +650 Gate integrity.',
+    apply(state) {
+      state.gateMaxHp += 500;
+      state.gateHp = Math.min(state.gateMaxHp, state.gateHp + 650);
+      state.shopCounts.wall_health = (state.shopCounts.wall_health || 0) + 1;
+    },
+  },
+  {
+    id: 'emergency_repair',
+    title: 'Garrison Repairs',
+    tag: 'RESTORE',
+    getCost: () => 75,
+    getDesc: () => 'Restore +50% Gate HP and +50% Squad HP immediately.',
+    apply(state) {
+      state.gateHp = Math.min(state.gateMaxHp, state.gateHp + Math.round(state.gateMaxHp * 0.5));
+      state.squadHp = Math.min(state.squadMaxHp, state.squadHp + Math.round(state.squadMaxHp * 0.5));
+      state.shopCounts.emergency_repair = (state.shopCounts.emergency_repair || 0) + 1;
+    },
+  },
+  {
+    id: 'shop_firepower',
+    title: 'Heavy Munitions',
+    tag: 'FIREPOWER',
+    getCost: (s) => 110 + (s.shopCounts.shop_firepower || 0) * 55,
+    getDesc: () => '+28% Player Rifle damage & +20% Squad Rifle damage.',
+    apply(state) {
+      state.playerDamage *= 1.28;
+      state.soldierDamage *= 1.2;
+      state.shopCounts.shop_firepower = (state.shopCounts.shop_firepower || 0) + 1;
+    },
+  },
+  {
+    id: 'shop_squad',
+    title: 'Recruit Riflemen',
+    tag: 'GARRISON',
+    getCost: (s) => 115 + (s.shopCounts.shop_squad || 0) * 55,
+    getDesc: () => '+2 Riflemen on the wall (max 14) & +200 Max Squad HP.',
+    apply(state) {
+      state.soldierCount = Math.min(14, state.soldierCount + 2);
+      state.squadMaxHp += 200;
+      state.squadHp = Math.min(state.squadMaxHp, state.squadHp + 200);
+      state.shopCounts.shop_squad = (state.shopCounts.shop_squad || 0) + 1;
+    },
+  },
+  {
+    id: 'shop_rage',
+    title: 'Bone Titan Reliquary',
+    tag: 'TITAN RAGE',
+    getCost: (s) => 110 + (s.shopCounts.shop_rage || 0) * 50,
+    getDesc: () => '+3s Bone Titan duration & +30% lethal Bone Punch damage.',
+    apply(state) {
+      state.rageDuration += 3.0;
+      state.bonePunchDamage *= 1.3;
+      state.shopCounts.shop_rage = (state.shopCounts.shop_rage || 0) + 1;
+    },
+  },
+];

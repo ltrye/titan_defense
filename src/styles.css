@@ -1466,3 +1466,148 @@ body.touch-device .touch-pause-btn {
   font-size: 10px;
   opacity: 0.75;
 }
+
+/* ── Every-4-Day Fortress Shop Overlay ── */
+.shop-panel {
+  width: min(760px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px 22px;
+}
+
+.shop-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.shop-top-row h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+
+.shop-gold-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(242, 183, 73, 0.16);
+  border: 1px solid rgba(242, 183, 73, 0.6);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffe078;
+  font-variant-numeric: tabular-nums;
+}
+
+.gold-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffd24c;
+  box-shadow: 0 0 8px #ffb822;
+}
+
+.shop-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin: 12px 0 14px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 224, 180, 0.14);
+  border-radius: 8px;
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: #cfc1b0;
+}
+
+.shop-meta-strip b {
+  color: #ffd866;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.shop-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  background: rgba(28, 22, 18, 0.85);
+  border: 1px solid rgba(255, 214, 150, 0.24);
+  border-radius: 9px;
+  padding: 11px 12px;
+  color: #f4eee6;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.shop-item:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #ffd24c;
+  background: rgba(44, 34, 26, 0.94);
+}
+
+.shop-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.shop-item.featured {
+  border-color: rgba(255, 196, 72, 0.55);
+}
+
+.shop-item-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #f2b749;
+}
+
+.shop-item-title {
+  font-size: 13px;
+  font-weight: 800;
+  margin: 3px 0 4px;
+}
+
+.shop-item-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #c8b9a6;
+  margin-bottom: 8px;
+}
+
+.shop-item-price {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #1c130b;
+  background: #f2b749;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.shop-item:disabled .shop-item-price {
+  background: rgba(255, 255, 255, 0.16);
+  color: #b7a896;
+}
+
+.shop-footer {
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .shop-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
