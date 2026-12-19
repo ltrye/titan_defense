@@ -329,6 +329,106 @@ export class ParticleSystem {
   }
 
   /**
+   * Towering golden-white lightning column + steam ring for Titan Rage transformation.
+   */
+  spawnTransformationLightning(position) {
+    const boltMat = new THREE.MeshBasicMaterial({
+      color: 0xfff08a,
+      transparent: true,
+      opacity: 0.98,
+      depthWrite: false,
+    });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 5.2, 220, 10, 1, true), boltMat);
+    pillar.position.set(position.x, 110, position.z);
+    this.scene.add(pillar);
+    this.decals.push({ mesh: pillar, life: 0.45, maxLife: 0.45 });
+
+    const groundPos = new THREE.Vector3(position.x, 0.35, position.z);
+    this.spawnShockRing(groundPos, null, {
+      color: 0xffd84d,
+      startScale: 4.0,
+      endScale: 36.0,
+      life: 0.72,
+      flatOnGround: true,
+    });
+    this.spawnShockRing(groundPos, null, {
+      color: 0xffffff,
+      startScale: 2.0,
+      endScale: 24.0,
+      life: 0.5,
+      flatOnGround: true,
+    });
+
+    // Colossal golden sparks + rising transformation steam cloud
+    this.spawnBurst(new THREE.Vector3(position.x, 18, position.z), {
+      count: 42,
+      color: 0xffe466,
+      speed: 36,
+      size: 1.4,
+      gravity: 12,
+      life: 0.85,
+    });
+    this.spawnBurst(new THREE.Vector3(position.x, 8, position.z), {
+      count: 28,
+      color: 0xf4efe6,
+      speed: 18,
+      size: 4.5,
+      gravity: -8,
+      drag: 1.2,
+      life: 1.6,
+      grow: true,
+      useSphere: true,
+    });
+  }
+
+  /**
+   * Devastating pure-bone fist impact explosion on an enemy Titan.
+   */
+  spawnBonePunchBurst(position, cameraPos, isSlam = false) {
+    const scale = isSlam ? 1.8 : 1.25;
+    this.spawnShockRing(position, cameraPos, {
+      color: 0xfff4d6,
+      startScale: 2.0 * scale,
+      endScale: 16.0 * scale,
+      life: 0.36,
+    });
+    this.spawnShockRing(position, cameraPos, {
+      color: 0xff4c24,
+      startScale: 1.0 * scale,
+      endScale: 11.0 * scale,
+      life: 0.44,
+    });
+    // Ivory bone-shock splinters & crimson flesh eruption
+    this.spawnBurst(position, {
+      count: isSlam ? 34 : 22,
+      color: 0xf5ebd6,
+      speed: 32 * scale,
+      size: 0.95 * scale,
+      gravity: 20,
+      life: 0.62,
+    });
+    this.spawnBurst(position, {
+      count: isSlam ? 28 : 18,
+      color: 0xb81814,
+      speed: 26 * scale,
+      size: 1.05 * scale,
+      gravity: 24,
+      life: 0.68,
+    });
+    this.spawnBurst(position, {
+      count: 14,
+      color: 0xf0ebe2,
+      speed: 12 * scale,
+      size: 2.4 * scale,
+      gravity: -6,
+      drag: 1.2,
+      life: 1.15,
+      grow: true,
+      useSphere: true,
+    });
+  }
+
+  /**
    * Colossal ground footstep shockwave & dust plume when a Titan plants a foot.
    */
   spawnFootstepDust(position, mass = 1.4) {

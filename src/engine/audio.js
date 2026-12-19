@@ -321,6 +321,123 @@ class AudioManager {
     src.start(now);
   }
 
+  playRageReady() {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    // Deep war-horn chord signaling Titan Rage ready
+    [146.8, 220, 293.6].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.04);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(750, now);
+      lp.frequency.exponentialRampToValueAtTime(300, now + 0.65);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + idx * 0.04);
+      g.gain.linearRampToValueAtTime(0.14, now + idx * 0.04 + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+      osc.connect(lp).connect(g).connect(this.master);
+      osc.start(now + idx * 0.04);
+      osc.stop(now + 0.7);
+    });
+  }
+
+  playTransformation() {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Sky lightning strike crack
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this._noiseBuffer(0.75);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2200, now);
+    bp.frequency.exponentialRampToValueAtTime(220, now + 0.7);
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.55, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+    crack.connect(bp).connect(cg).connect(this.master);
+    crack.start(now);
+
+    // 2. Seismic sub-bass thunderbolt shockwave
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(120, now);
+    sub.frequency.exponentialRampToValueAtTime(24, now + 0.9);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.65, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+    sub.connect(sg).connect(this.master);
+    sub.start(now);
+    sub.stop(now + 0.98);
+
+    // 3. Colossal Bone Titan awakening roar
+    const roar = this.ctx.createOscillator();
+    roar.type = 'sawtooth';
+    roar.frequency.setValueAtTime(75, now + 0.12);
+    roar.frequency.linearRampToValueAtTime(135, now + 0.36);
+    roar.frequency.exponentialRampToValueAtTime(42, now + 1.15);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(640, now + 0.12);
+    lp.frequency.exponentialRampToValueAtTime(180, now + 1.15);
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.001, now + 0.12);
+    rg.gain.linearRampToValueAtTime(0.36, now + 0.25);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+    roar.connect(lp).connect(rg).connect(this.master);
+    roar.start(now + 0.12);
+    roar.stop(now + 1.22);
+  }
+
+  playBonePunch(hitEnemy = false, isSlam = false) {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    const jitter = 0.92 + Math.random() * 0.16;
+
+    // Massive air-cleave whoosh
+    const whoosh = this.ctx.createBufferSource();
+    whoosh.buffer = this._noiseBuffer(0.24);
+    const wf = this.ctx.createBiquadFilter();
+    wf.type = 'bandpass';
+    wf.frequency.setValueAtTime(320 * jitter, now);
+    wf.frequency.exponentialRampToValueAtTime(980, now + 0.1);
+    wf.frequency.exponentialRampToValueAtTime(180, now + 0.24);
+    const wg = this.ctx.createGain();
+    wg.gain.setValueAtTime(0.28, now);
+    wg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    whoosh.connect(wf).connect(wg).connect(this.master);
+    whoosh.start(now);
+
+    if (!hitEnemy) return;
+
+    // Bone-shattering heavy melee impact crunch + seismic bass drop
+    const bass = this.ctx.createOscillator();
+    bass.type = 'sine';
+    bass.frequency.setValueAtTime((isSlam ? 115 : 98) * jitter, now);
+    bass.frequency.exponentialRampToValueAtTime(22, now + (isSlam ? 0.55 : 0.38));
+    const bg = this.ctx.createGain();
+    bg.gain.setValueAtTime(isSlam ? 0.65 : 0.52, now);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + (isSlam ? 0.58 : 0.4));
+    bass.connect(bg).connect(this.master);
+    bass.start(now);
+    bass.stop(now + 0.6);
+
+    // Calcified bone crack transient
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this._noiseBuffer(0.14);
+    const cf = this.ctx.createBiquadFilter();
+    cf.type = 'bandpass';
+    cf.frequency.value = (isSlam ? 1650 : 1400) * jitter;
+    cf.Q.value = 1.2;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(isSlam ? 0.48 : 0.36, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    crack.connect(cf).connect(cg).connect(this.master);
+    crack.start(now);
+  }
+
   playReload() {
     if (!this.enabled || !this.ctx || !this.master) return;
     const now = this.ctx.currentTime;

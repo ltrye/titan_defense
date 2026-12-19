@@ -13,9 +13,10 @@
     <div id="game-root">
       <canvas id="game-canvas"></canvas>
 
-      <!-- Damage & Shatter Vignettes -->
+      <!-- Damage, Shatter & Titan Rage Vignettes -->
       <div id="damage-flash" class="damage-flash"></div>
       <div id="impact-flash" class="impact-flash"></div>
+      <div id="rage-vignette" class="rage-vignette"></div>
 
       <!-- In-Game HUD -->
       <div id="hud" class="hud hidden">
@@ -76,19 +77,31 @@
         <!-- Floating Damage Numbers Layer -->
         <div id="floating-text-layer" class="floating-text-layer"></div>
 
+        <!-- Titan Rage Skill Gauge (Bottom Center) -->
+        <div id="rage-card" class="rage-card">
+          <div class="rage-header">
+            <span id="rage-label" class="rage-label">TITAN RAGE</span>
+            <span id="rage-status" class="rage-status">0%</span>
+          </div>
+          <div class="rage-track">
+            <div id="rage-fill" class="rage-fill"></div>
+          </div>
+        </div>
+
         <!-- Bottom Weapon & Controls Bar -->
         <div class="hud-bottom">
-          <div class="controls-hint">
+          <div id="controls-hint" class="controls-hint">
             <span><b>WASD</b> Move</span>
             <span><b>LMB</b> Fire</span>
             <span><b>RMB</b> Zoom</span>
             <span><b>R</b> Reload</span>
+            <span><b>Q</b> Titan Rage</span>
             <span><b>ESC</b> Pause</span>
           </div>
 
-          <div class="weapon-card">
-            <div class="weapon-name">ASSAULT RIFLE</div>
-            <div class="ammo-display">
+          <div id="weapon-card" class="weapon-card">
+            <div id="weapon-name" class="weapon-name">ASSAULT RIFLE</div>
+            <div id="ammo-display" class="ammo-display">
               <span id="ammo-current">30</span>
               <span class="ammo-sep">/</span>
               <span id="ammo-max">30</span>
@@ -115,6 +128,7 @@
           <!-- Right Action Cluster -->
           <div class="touch-actions">
             <div class="touch-secondary-row">
+              <button id="touch-rage" class="touch-action-btn touch-small-btn touch-rage-btn" type="button">RAGE</button>
               <button id="touch-autofire" class="touch-action-btn touch-small-btn" type="button">AUTO</button>
               <button id="touch-zoom" class="touch-action-btn touch-small-btn" type="button">ZOOM</button>
               <button id="touch-reload" class="touch-action-btn touch-small-btn" type="button">RELOAD</button>

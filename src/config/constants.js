@@ -39,3 +39,19 @@ export const WEAK_POINT = {
   INITIAL_MIN_DELAY: 2.5,
   INITIAL_MAX_DELAY: 6.0,
 };
+
+export const TITAN_RAGE = {
+  MAX_RAGE: 100,
+  BASE_DURATION: 10.0, // 10 seconds base
+  RAGE_PER_KILL: {
+    rock: 34,
+    attack: 34,
+    wall: 50,
+  },
+  BONE_TITAN_HEIGHT: 49.0, // colossal Wall Titan variant
+  MOVE_SPEED: 28.0,
+  PUNCH_COOLDOWN: 0.62,
+  PUNCH_RANGE: 35.0,
+  PUNCH_DAMAGE: 540, // lethal to Attack & Rock Titans in 1-2 punches
+  SLAM_DAMAGE: 860,  // 3rd combo hit: devastating Double-Bone Slam
+};

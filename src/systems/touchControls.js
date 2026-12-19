@@ -1,8 +1,9 @@
 export class TouchControls {
-  constructor(canvas, { onReload, onPause } = {}) {
+  constructor(canvas, { onReload, onPause, onRage } = {}) {
     this.canvas = canvas;
     this.onReload = onReload;
     this.onPause = onPause;
+    this.onRage = onRage;
 
     this.enabled = false;
     this.moveX = 0; // -1 left .. +1 right
@@ -31,6 +32,7 @@ export class TouchControls {
       zoomBtn: document.getElementById('touch-zoom'),
       reloadBtn: document.getElementById('touch-reload'),
       autoFireBtn: document.getElementById('touch-autofire'),
+      rageBtn: document.getElementById('touch-rage'),
       pauseBtn: document.getElementById('touch-pause'),
     };
 
@@ -184,7 +186,18 @@ export class TouchControls {
   }
 
   _bindButtons() {
-    const { fireBtn, zoomBtn, reloadBtn, autoFireBtn, pauseBtn } = this.el;
+    const { fireBtn, zoomBtn, reloadBtn, autoFireBtn, rageBtn, pauseBtn } = this.el;
+
+    if (rageBtn) {
+      rageBtn.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          this.onRage?.();
+        },
+        { passive: false }
+      );
+    }
 
     // FIRE button: hold to spray + drag thumb on fire button to aim simultaneously
     if (fireBtn) {
@@ -289,6 +302,17 @@ export class TouchControls {
     this._lookDeltaX = 0;
     this._lookDeltaY = 0;
     return { dx, dy };
+  }
+
+  setRageUi(isReady, isActive) {
+    if (this.el.rageBtn) {
+      this.el.rageBtn.classList.toggle('ready', isReady && !isActive);
+      this.el.rageBtn.classList.toggle('active', isActive);
+    }
+    if (this.el.fireBtn) {
+      this.el.fireBtn.textContent = isActive ? 'PUNCH' : 'FIRE';
+      this.el.fireBtn.classList.toggle('bone-mode', isActive);
+    }
   }
 
   reset() {

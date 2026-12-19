@@ -70,6 +70,17 @@ export const UPGRADE_POOL = [
       state.soldierDamage *= 1.3;
     },
   },
+  {
+    id: 'ossified_fury',
+    title: 'Ossified Fury',
+    tag: 'TITAN RAGE',
+    description: '+4s Bone Titan duration, +35% pure-bone punch damage, and +25% faster Rage gain.',
+    apply(state) {
+      state.rageDuration += 4.0;
+      state.bonePunchDamage *= 1.35;
+      state.rageGainMult *= 1.25;
+    },
+  },
 ];
 
 export function rollUpgradeChoices(count = 3) {

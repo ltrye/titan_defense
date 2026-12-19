@@ -6,6 +6,7 @@ export class HudController {
       hud: document.getElementById('hud'),
       damageFlash: document.getElementById('damage-flash'),
       impactFlash: document.getElementById('impact-flash'),
+      rageVignette: document.getElementById('rage-vignette'),
       squadHpText: document.getElementById('squad-hp-text'),
       squadHpFill: document.getElementById('squad-hp-fill'),
       squadCountText: document.getElementById('squad-count-text'),
@@ -14,10 +15,17 @@ export class HudController {
       gateStatusText: document.getElementById('gate-status-text'),
       dayNumber: document.getElementById('day-number'),
       titansLeft: document.getElementById('titans-left'),
+      weaponName: document.getElementById('weapon-name'),
+      ammoDisplay: document.getElementById('ammo-display'),
       ammoCurrent: document.getElementById('ammo-current'),
       ammoMax: document.getElementById('ammo-max'),
       reloadTrack: document.getElementById('reload-bar-track'),
       reloadFill: document.getElementById('reload-bar-fill'),
+      controlsHint: document.getElementById('controls-hint'),
+      rageCard: document.getElementById('rage-card'),
+      rageLabel: document.getElementById('rage-label'),
+      rageStatus: document.getElementById('rage-status'),
+      rageFill: document.getElementById('rage-fill'),
       crosshair: document.getElementById('crosshair'),
       hitmarker: document.getElementById('hitmarker'),
       alertBanner: document.getElementById('alert-banner'),
@@ -67,7 +75,7 @@ export class HudController {
     this.el.crosshair.classList.toggle('on-weakpoint', state === 'weakpoint');
   }
 
-  updateStats(state, player, titansRemaining) {
+  updateStats(state, player, titansRemaining, rageInfo = null) {
     const squadPct = Math.max(0, Math.min(100, (state.squadHp / state.squadMaxHp) * 100));
     this.el.squadHpText.textContent = `${Math.ceil(state.squadHp)} / ${Math.ceil(state.squadMaxHp)}`;
     this.el.squadHpFill.style.width = `${squadPct}%`;
@@ -82,19 +90,57 @@ export class HudController {
     this.el.dayNumber.textContent = String(state.day);
     this.el.titansLeft.textContent = String(titansRemaining);
 
-    this.el.ammoCurrent.textContent = String(player.ammo);
-    this.el.ammoMax.textContent = String(state.magSize);
-
-    if (player.isReloading) {
-      this.el.reloadTrack.classList.remove('hidden');
-      const pct = Math.max(0, Math.min(100, (1 - player.reloadTimer / state.reloadTime) * 100));
-      this.el.reloadFill.style.width = `${pct}%`;
-    } else {
+    const inBoneMode = Boolean(rageInfo?.active);
+    if (inBoneMode) {
+      this.el.weaponName.textContent = 'PURE BONE FISTS';
+      this.el.ammoCurrent.textContent = 'LETHAL';
+      this.el.ammoMax.textContent = '';
+      const sep = this.el.ammoDisplay.querySelector('.ammo-sep');
+      if (sep) sep.style.display = 'none';
       this.el.reloadTrack.classList.add('hidden');
+      this.el.controlsHint.innerHTML =
+        '<span><b>WASD</b> Stomp</span><span><b>LMB</b> Bone Punch</span><span><b>ESC</b> Pause</span>';
+    } else {
+      this.el.weaponName.textContent = 'ASSAULT RIFLE';
+      this.el.ammoCurrent.textContent = String(player.ammo);
+      this.el.ammoMax.textContent = String(state.magSize);
+      const sep = this.el.ammoDisplay.querySelector('.ammo-sep');
+      if (sep) sep.style.display = '';
+      this.el.controlsHint.innerHTML =
+        '<span><b>WASD</b> Move</span><span><b>LMB</b> Fire</span><span><b>RMB</b> Zoom</span><span><b>R</b> Reload</span><span><b>Q</b> Titan Rage</span><span><b>ESC</b> Pause</span>';
+
+      if (player.isReloading) {
+        this.el.reloadTrack.classList.remove('hidden');
+        const pct = Math.max(0, Math.min(100, (1 - player.reloadTimer / state.reloadTime) * 100));
+        this.el.reloadFill.style.width = `${pct}%`;
+      } else {
+        this.el.reloadTrack.classList.add('hidden');
+      }
     }
 
-    const zoomed = player.activeZoom ?? player.isZooming;
+    // Titan Rage Gauge & Vignette
+    if (rageInfo && this.el.rageCard) {
+      const pct = Math.max(0, Math.min(100, rageInfo.ratio * 100));
+      this.el.rageFill.style.width = `${pct}%`;
+      this.el.rageCard.classList.toggle('ready', rageInfo.ready && !rageInfo.active);
+      this.el.rageCard.classList.toggle('active', rageInfo.active);
+      this.el.rageVignette.classList.toggle('active', rageInfo.active);
+
+      if (rageInfo.active) {
+        this.el.rageLabel.textContent = 'BONE TITAN';
+        this.el.rageStatus.textContent = `${rageInfo.timeLeft.toFixed(1)}s`;
+      } else if (rageInfo.ready) {
+        this.el.rageLabel.textContent = 'TITAN RAGE READY';
+        this.el.rageStatus.textContent = rageInfo.isTouch ? 'TAP RAGE' : 'PRESS [Q]';
+      } else {
+        this.el.rageLabel.textContent = 'TITAN RAGE';
+        this.el.rageStatus.textContent = `${Math.floor(pct)}%`;
+      }
+    }
+
+    const zoomed = !inBoneMode && (player.activeZoom ?? player.isZooming);
     this.el.crosshair.classList.toggle('zoomed', zoomed);
+    this.el.crosshair.classList.toggle('hidden', inBoneMode);
     const bloomPx = Math.round((player.bloom || 0) * (zoomed ? 6 : 15));
     this.el.crosshair.style.setProperty('--bloom', `${bloomPx}px`);
   }
