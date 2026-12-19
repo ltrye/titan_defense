@@ -370,6 +370,7 @@ export class Titan {
   }
 
   _stripAppliedFlinch() {
+    if (this.rig.isSkinnedModel) return;
     const j = this.rig.joints;
     const a = this._appliedFlinch;
     j.head.rotation.x += a.head;
@@ -387,6 +388,7 @@ export class Titan {
   }
 
   _applyCurrentFlinch() {
+    if (this.rig.isSkinnedModel) return;
     const j = this.rig.joints;
     const f = this._flinch;
     const a = this._appliedFlinch;
@@ -797,6 +799,13 @@ export class Titan {
       context.onTitanFootstep?.(footPos, this.mass, this.root.position.z);
     }
 
+    if (this.rig.isSkinnedModel) {
+      const mode = this.type === 'attack' ? 'run' : 'walk';
+      const speed = this.isIronWall ? 0.58 : this.type === 'wall' ? 0.8 : this.type === 'attack' ? 1.18 : 1.0;
+      this.rig.updateSkinnedAnim(dt, mode, speed, this._flinch, false);
+      return;
+    }
+
     const swing = curSin * (this.type === 'attack' ? 0.72 : this.isIronWall ? 0.36 : 0.46);
     const j = this.rig.joints;
 
@@ -823,6 +832,10 @@ export class Titan {
 
   _animateIdle(dt) {
     this.animTime += dt * 2.1;
+    if (this.rig.isSkinnedModel) {
+      this.rig.updateSkinnedAnim(dt, 'idle', 0.9, this._flinch, false);
+      return;
+    }
     const j = this.rig.joints;
     j.leftLeg.hip.rotation.x = lerp(j.leftLeg.hip.rotation.x, 0, dt * 6);
     j.rightLeg.hip.rotation.x = lerp(j.rightLeg.hip.rotation.x, 0, dt * 6);
@@ -837,6 +850,10 @@ export class Titan {
   }
 
   _animateAttackWindup(t, dt) {
+    if (this.rig.isSkinnedModel) {
+      this.rig.updateSkinnedAnim(dt, 'attack', 1.45, this._flinch, false);
+      return;
+    }
     const j = this.rig.joints;
     // Cubic ease-in anticipation for heavy telegraphing
     const ease = t * t;
@@ -858,6 +875,10 @@ export class Titan {
   }
 
   _animateAttackRecover(dt) {
+    if (this.rig.isSkinnedModel) {
+      this.rig.updateSkinnedAnim(dt, 'attack', 1.1, this._flinch, false);
+      return;
+    }
     const j = this.rig.joints;
     if (this.type === 'wall' || this.isIronWall) {
       j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.35, dt * 18);
@@ -876,6 +897,10 @@ export class Titan {
   }
 
   _animateDowned(dt) {
+    if (this.rig.isSkinnedModel) {
+      this.rig.updateSkinnedAnim(dt, 'crawl', 0.35, this._flinch, true);
+      return;
+    }
     const j = this.rig.joints;
     const heave = Math.sin(performance.now() * 0.006) * 0.05;
     // Crash heavily onto both knees — damaged knees jut forward in clear view of the wall!
@@ -898,6 +923,10 @@ export class Titan {
   }
 
   _animateStagger(dt) {
+    if (this.rig.isSkinnedModel) {
+      this.rig.updateSkinnedAnim(dt, 'idle', 0.45, this._flinch, false);
+      return;
+    }
     const j = this.rig.joints;
     const wobble = Math.sin(performance.now() * 0.012) * 0.16;
     j.hips.position.y = lerp(j.hips.position.y, this.rig.hipBaseY * 0.8, dt * 8);
@@ -919,6 +948,16 @@ export class Titan {
 
   dispose() {
     this.scene.remove(this.root);
+    if (this.rig.isSkinnedModel) {
+      // Preserve shared cached FBX geometries across Titan instances
+      this.root.traverse((obj) => {
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      return;
+    }
     this.root.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {

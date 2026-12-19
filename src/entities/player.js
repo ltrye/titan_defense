@@ -131,6 +131,18 @@ export class PlayerController {
     this.cameraShake = 0;
   }
 
+  rebuildRig() {
+    const pos = this.rig.root.position.clone();
+    const rotY = this.rig.root.rotation.y;
+    const vis = this.rig.root.visible;
+    this.scene.remove(this.rig.root);
+    this.rig = createSoldierRig({ isLeader: true });
+    this.rig.root.position.copy(pos);
+    this.rig.root.rotation.y = rotY;
+    this.rig.root.visible = vis;
+    this.scene.add(this.rig.root);
+  }
+
   addCameraShake(amount) {
     this.cameraShake = Math.min(1.35, this.cameraShake + amount);
   }

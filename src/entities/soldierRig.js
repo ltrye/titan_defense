@@ -1,7 +1,170 @@
 import * as THREE from 'three';
 import { getFabricMaterial } from '../engine/textures.js';
+import { cloneSoldierModel, cloneRifleModel } from '../engine/modelLoader.js';
+
+function createGlbSoldierRig({ isLeader = false } = {}) {
+  const soldierAsset = cloneSoldierModel();
+  if (!soldierAsset) return null;
+
+  const root = new THREE.Group();
+  const { model, animations } = soldierAsset;
+  // Quaternius SWAT is 1.82m tall with feet at y = 0, facing +Z
+  root.add(model);
+
+  // Subtle commander styling for the Player Leader vs. green-olive tactical squad
+  model.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (isLeader) {
+        if (mat.name === 'Visor') {
+          mat.color.setHex(0xd9a73e);
+          mat.metalness = 0.78;
+          mat.roughness = 0.22;
+        }
+      } else if (mat.name === 'Swat') {
+        mat.color.offsetHSL(0.06, -0.05, 0.02);
+      }
+    }
+  });
+
+  // Heroic commander cape on Leader's back
+  let cape = null;
+  if (isLeader) {
+    const capeMat = getFabricMaterial(0x9e211e, 0.88);
+    capeMat.side = THREE.DoubleSide;
+    cape = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.88, 2, 4), capeMat);
+    cape.position.set(0, 1.12, -0.22);
+    cape.rotation.x = 0.16;
+    cape.castShadow = true;
+    root.add(cape);
+  }
+
+  // Weapon pivot mounted at right-shoulder/chest aiming height so vertical pitch & recoil track cleanly
+  const weaponPivot = new THREE.Group();
+  weaponPivot.position.set(-0.22, 1.36, 0.16);
+  root.add(weaponPivot);
+
+  const rifleGroup = new THREE.Group();
+  rifleGroup.position.set(0.02, 0.0, 0.34);
+  weaponPivot.add(rifleGroup);
+
+  const rifleModel = cloneRifleModel();
+  if (rifleModel) {
+    rifleGroup.add(rifleModel);
+  } else {
+    const fallbackGun = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.1, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x24282e, metalness: 0.7, roughness: 0.38 })
+    );
+    rifleGroup.add(fallbackGun);
+  }
+
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0.04, 0.82);
+  rifleGroup.add(muzzle);
+
+  const ejectionPort = new THREE.Object3D();
+  ejectionPort.position.set(-0.05, 0.04, 0.12);
+  rifleGroup.add(ejectionPort);
+
+  const flashMat = new THREE.MeshBasicMaterial({
+    color: 0xffe484,
+    transparent: true,
+    opacity: 0.92,
+  });
+  const muzzleFlashMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), flashMat);
+  muzzleFlashMesh.scale.set(0.9, 0.9, 2.2);
+  muzzleFlashMesh.visible = false;
+  muzzle.add(muzzleFlashMesh);
+
+  let muzzleLight = null;
+  if (isLeader) {
+    muzzleLight = new THREE.PointLight(0xffb84d, 0, 8);
+    muzzle.add(muzzleLight);
+  }
+
+  // Setup skeletal AnimationMixer for Quaternius SWAT animations
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const clip of animations) {
+    const shortName = clip.name.includes('|') ? clip.name.split('|').pop() : clip.name;
+    actions[shortName] = mixer.clipAction(clip);
+  }
+
+  const idleAction = actions.Idle_Gun_Pointing || actions.Idle_Gun || actions.Idle;
+  const runAction = actions.Run_Shoot || actions.Run || actions.Walk;
+  const shootAction = actions.Idle_Gun_Shoot || actions.Gun_Shoot;
+  let currentAction = null;
+
+  function fadeTo(nextAction, duration = 0.16) {
+    if (!nextAction || nextAction === currentAction) return;
+    nextAction.reset().fadeIn(duration).play();
+    if (currentAction) currentAction.fadeOut(duration);
+    currentAction = nextAction;
+  }
+
+  if (idleAction) {
+    idleAction.play();
+    currentAction = idleAction;
+  }
+
+  return {
+    root,
+    isGlbModel: true,
+    weaponPivot,
+    rifleGroup,
+    muzzle,
+    ejectionPort,
+    recoil: 0,
+    flashTimer: 0,
+    shootAnimTimer: 0,
+    triggerRecoil() {
+      this.recoil = 1.0;
+      this.flashTimer = 0.045;
+      this.shootAnimTimer = 0.22;
+      muzzleFlashMesh.visible = true;
+      muzzleFlashMesh.rotation.z = Math.random() * Math.PI * 2;
+      if (muzzleLight) muzzleLight.intensity = 3.2;
+    },
+    updateAnim(dt, speed, aimPitch) {
+      if (this.recoil > 0) {
+        this.recoil = Math.max(0, this.recoil - dt * 13);
+      }
+      if (this.flashTimer > 0) {
+        this.flashTimer -= dt;
+        if (this.flashTimer <= 0) {
+          muzzleFlashMesh.visible = false;
+          if (muzzleLight) muzzleLight.intensity = 0;
+        }
+      }
+      if (this.shootAnimTimer > 0) {
+        this.shootAnimTimer -= dt;
+      }
+
+      this.rifleGroup.position.z = 0.34 - this.recoil * 0.11;
+      this.weaponPivot.rotation.x = -aimPitch - this.recoil * 0.08;
+
+      if (speed > 0.25 && runAction) {
+        fadeTo(runAction, 0.14);
+        if (cape) cape.rotation.x = 0.32 + Math.sin(performance.now() * 0.015) * 0.12;
+      } else if (this.shootAnimTimer > 0 && shootAction) {
+        fadeTo(shootAction, 0.08);
+        if (cape) cape.rotation.x = 0.16 + Math.sin(performance.now() * 0.004) * 0.04;
+      } else if (idleAction) {
+        fadeTo(idleAction, 0.18);
+        if (cape) cape.rotation.x = 0.16 + Math.sin(performance.now() * 0.003) * 0.04;
+      }
+
+      mixer.update(dt);
+    },
+  };
+}
 
 export function createSoldierRig({ isLeader = false } = {}) {
+  const glbRig = createGlbSoldierRig({ isLeader });
+  if (glbRig) return glbRig;
+
   const root = new THREE.Group();
 
   const coatMat = getFabricMaterial(isLeader ? 0x263242 : 0x3b453c, 0.86);
@@ -44,7 +207,6 @@ export function createSoldierRig({ isLeader = false } = {}) {
     metalness: 0.12,
   });
 
-  // ── Legs (tapered capsules + knee pads + combat boots) ──
   function makeLeg(xOffset) {
     const leg = new THREE.Group();
     leg.position.set(xOffset, 0.86, 0);
@@ -76,7 +238,6 @@ export function createSoldierRig({ isLeader = false } = {}) {
   const leftLeg = makeLeg(0.14);
   const rightLeg = makeLeg(-0.14);
 
-  // ── Upper Body (contoured torso, tactical vest, cloak, helmeted head) ──
   const upperBody = new THREE.Group();
   upperBody.position.set(0, 0.88, 0);
   root.add(upperBody);
@@ -87,27 +248,23 @@ export function createSoldierRig({ isLeader = false } = {}) {
   torso.castShadow = true;
   upperBody.add(torso);
 
-  // Tactical plate carrier vest
   const vest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.3), armorMat);
   vest.position.set(0, 0.36, 0.01);
   vest.castShadow = true;
   upperBody.add(vest);
 
-  // Mag pouches on belt/chest
   [-0.12, 0, 0.12].forEach((px) => {
     const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.07), coatMat);
     pouch.position.set(px, 0.24, 0.17);
     upperBody.add(pouch);
   });
 
-  // Flowing cloak on back
   const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.82, 2, 4), capeMat);
   cape.position.set(0, 0.24, -0.18);
   cape.rotation.x = 0.16;
   cape.castShadow = true;
   upperBody.add(cape);
 
-  // Shoulder armor pauldrons (gold trim for Leader)
   const pauldronMat = isLeader
     ? new THREE.MeshStandardMaterial({ color: 0xd9ad46, metalness: 0.62, roughness: 0.32 })
     : armorMat;
@@ -118,7 +275,6 @@ export function createSoldierRig({ isLeader = false } = {}) {
     upperBody.add(p);
   });
 
-  // Neck + Sculpted Head + Tactical Helmet
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.12, 8), skinMat);
   neck.position.set(0, 0.66, 0);
   upperBody.add(neck);
@@ -141,7 +297,6 @@ export function createSoldierRig({ isLeader = false } = {}) {
   visor.position.set(0, 0.83, 0.13);
   upperBody.add(visor);
 
-  // ── Aiming Arms + Detailed Assault Rifle ──
   const weaponPivot = new THREE.Group();
   weaponPivot.position.set(-0.24, 0.48, 0.1);
   upperBody.add(weaponPivot);
@@ -161,47 +316,46 @@ export function createSoldierRig({ isLeader = false } = {}) {
   rifleGroup.position.set(0.04, 0.02, 0.36);
   weaponPivot.add(rifleGroup);
 
-  // Stock
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.28), gunGripMat);
-  stock.position.set(0, -0.015, -0.24);
-  rifleGroup.add(stock);
+  const rifleModel = cloneRifleModel();
+  if (rifleModel) {
+    rifleGroup.add(rifleModel);
+  } else {
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.28), gunGripMat);
+    stock.position.set(0, -0.015, -0.24);
+    rifleGroup.add(stock);
 
-  // Receiver
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.095, 0.34), gunMetalMat);
-  receiver.position.set(0, 0.01, 0.04);
-  rifleGroup.add(receiver);
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.095, 0.34), gunMetalMat);
+    receiver.position.set(0, 0.01, 0.04);
+    rifleGroup.add(receiver);
 
-  // Pistol grip
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.12, 0.055), gunGripMat);
-  grip.position.set(0, -0.075, -0.06);
-  grip.rotation.x = 0.25;
-  rifleGroup.add(grip);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.12, 0.055), gunGripMat);
+    grip.position.set(0, -0.075, -0.06);
+    grip.rotation.x = 0.25;
+    rifleGroup.add(grip);
 
-  // Curved 30-round magazine
-  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.19, 0.068), gunGripMat);
-  mag.position.set(0, -0.11, 0.12);
-  mag.rotation.x = -0.18;
-  rifleGroup.add(mag);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.19, 0.068), gunGripMat);
+    mag.position.set(0, -0.11, 0.12);
+    mag.rotation.x = -0.18;
+    rifleGroup.add(mag);
 
-  // Handguard rail + barrel + muzzle brake
-  const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.072, 0.32), gunGripMat);
-  handguard.position.set(0, 0.015, 0.36);
-  rifleGroup.add(handguard);
+    const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.072, 0.32), gunGripMat);
+    handguard.position.set(0, 0.015, 0.36);
+    rifleGroup.add(handguard);
 
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.32, 8), gunMetalMat);
-  barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.02, 0.64);
-  rifleGroup.add(barrel);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.32, 8), gunMetalMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.02, 0.64);
+    rifleGroup.add(barrel);
 
-  const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.024, 0.07, 8), gunMetalMat);
-  brake.rotation.x = Math.PI / 2;
-  brake.position.set(0, 0.02, 0.81);
-  rifleGroup.add(brake);
+    const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.024, 0.07, 8), gunMetalMat);
+    brake.rotation.x = Math.PI / 2;
+    brake.position.set(0, 0.02, 0.81);
+    rifleGroup.add(brake);
 
-  // Holographic optic sight
-  const optic = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.055, 0.11), gunMetalMat);
-  optic.position.set(0, 0.08, 0.05);
-  rifleGroup.add(optic);
+    const optic = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.055, 0.11), gunMetalMat);
+    optic.position.set(0, 0.08, 0.05);
+    rifleGroup.add(optic);
+  }
 
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.02, 0.86);
@@ -211,7 +365,6 @@ export function createSoldierRig({ isLeader = false } = {}) {
   ejectionPort.position.set(-0.04, 0.03, 0.08);
   rifleGroup.add(ejectionPort);
 
-  // Dynamic Muzzle Flash Mesh (plus PointLight for leader)
   const flashMat = new THREE.MeshBasicMaterial({
     color: 0xffe484,
     transparent: true,

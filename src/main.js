@@ -4,6 +4,7 @@ import { rollUpgradeChoices } from './config/upgrades.js';
 import { createSceneContext } from './engine/scene.js';
 import { audio } from './engine/audio.js';
 import { ParticleSystem } from './engine/particles.js';
+import { preloadGameAssets } from './engine/modelLoader.js';
 import { createWallTown } from './world/wallTown.js';
 import { PlayerController } from './entities/player.js';
 import { BoneTitanController } from './entities/boneTitan.js';
@@ -101,6 +102,14 @@ class TitanDefenseGame {
     this._bindUI();
     this._setupShowcaseScene();
 
+    // Preload CC0 3D models (SWAT soldiers, assault rifle, boulder, skinned humanoid Titans)
+    this.assetsPromise = preloadGameAssets().then(() => {
+      if (!this.player.rig.isGlbModel) {
+        this.player.rebuildRig();
+      }
+      this.squad.setSoldierCount(this.state.soldierCount);
+    });
+
     this.lastTime = performance.now();
     this._loop = this._loop.bind(this);
     requestAnimationFrame(this._loop);
@@ -129,8 +138,9 @@ class TitanDefenseGame {
   }
 
   _bindUI() {
-    this.hud.el.btnStart.addEventListener('click', () => {
+    this.hud.el.btnStart.addEventListener('click', async () => {
       audio.unlock();
+      await this.assetsPromise;
       this.startNewRun();
     });
 

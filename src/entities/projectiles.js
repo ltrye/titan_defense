@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cloneBoulderModel } from '../engine/modelLoader.js';
 
 export class ProjectileManager {
   constructor(scene) {
@@ -13,7 +14,7 @@ export class ProjectileManager {
   }
 
   spawnBoulder(startPos, targetPos, damage, targetKind = 'wall') {
-    const mesh = new THREE.Mesh(this.boulderGeo, this.boulderMat);
+    const mesh = cloneBoulderModel(2.85) || new THREE.Mesh(this.boulderGeo, this.boulderMat);
     mesh.position.copy(startPos);
     mesh.castShadow = true;
     this.scene.add(mesh);
