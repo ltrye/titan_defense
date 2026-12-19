@@ -117,6 +117,50 @@ export const TITAN_TYPES = {
       head: 4,
     },
   },
+
+  iron_wall: {
+    id: 'iron_wall',
+    name: 'Iron Wall',
+    isBoss: true,
+    // Even more massive than Wall Titan (72m vs 54.6m)
+    height: 72.0,
+    mass: 5.0,
+    build: {
+      torsoWidth: 1.56,
+      torsoDepth: 1.4,
+      armLength: 1.04,
+      armThickness: 1.48,
+      legLength: 0.98,
+      headScale: 0.84,
+    },
+    colors: {
+      skin: 0x7d2922,
+      muscle: 0x451814,
+      hair: 0x1e1414,
+      eyes: 0xff6a1a,
+    },
+    maxHp: 4200,
+    speed: 2.65, // Really slow as its core weakness
+    attackRange: 25.0,
+    attackCooldown: 4.8,
+    attackWindup: 1.75,
+    damage: 360,
+    targetType: 'gate',
+    staggerDuration: 2.6,
+    downedDuration: 9.0, // Kneels for 9s after 2 weak-point breaks
+    breaksToDown: 2,
+    weakPointHp: 105,
+    weakPointRadius: 3.4,
+    // Weak points appear ANYWHERE EXCEPT legs
+    weakPointWeights: {
+      head: 20,
+      torso: 24,
+      leftShoulder: 18,
+      rightShoulder: 18,
+      leftHand: 10,
+      rightHand: 10,
+    },
+  },
 };
 
 export function pickWeightedWeakPoint(weights) {

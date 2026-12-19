@@ -159,6 +159,88 @@ class AudioManager {
   }
 
   /**
+   * High-metallic clang/ricochet when bullets strike Iron Wall's mutated iron armor.
+   */
+  playIronClang() {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    const jitter = 0.92 + Math.random() * 0.16;
+
+    [1480, 2190].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq * jitter, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.11);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = freq;
+      bp.Q.value = 3.2;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(i === 0 ? 0.13 : 0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(bp).connect(g).connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    });
+  }
+
+  /**
+   * Visceral crunch when drilling Iron Wall's exposed damaged knees while downed.
+   */
+  playKneeCritHit() {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    const jitter = 0.94 + Math.random() * 0.12;
+
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(190 * jitter, now);
+    sub.frequency.exponentialRampToValueAtTime(48, now + 0.09);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.26, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    sub.connect(sg).connect(this.master);
+    sub.start(now);
+    sub.stop(now + 0.1);
+
+    const ring = this.ctx.createOscillator();
+    ring.type = 'triangle';
+    ring.frequency.setValueAtTime(760 * jitter, now);
+    ring.frequency.exponentialRampToValueAtTime(980 * jitter, now + 0.08);
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.16, now);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    ring.connect(rg).connect(this.master);
+    ring.start(now);
+    ring.stop(now + 0.095);
+  }
+
+  /**
+   * Deep apocalyptic cinematic brass braam when a Boss Titan arrives on Day 6/12/18.
+   */
+  playBossArrival() {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    [55, 82.4, 110].forEach((freq) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.92, now + 1.6);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(480, now);
+      lp.frequency.exponentialRampToValueAtTime(140, now + 1.6);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.24, now + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
+      osc.connect(lp).connect(g).connect(this.master);
+      osc.start(now);
+      osc.stop(now + 1.7);
+    });
+  }
+
+  /**
    * Escalating resonant ping as bullets drill a Weak Point toward shatter.
    */
   playWeakPointTick(progress01 = 0) {

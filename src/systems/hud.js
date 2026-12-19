@@ -26,6 +26,12 @@ export class HudController {
       rageLabel: document.getElementById('rage-label'),
       rageStatus: document.getElementById('rage-status'),
       rageFill: document.getElementById('rage-fill'),
+      bossHud: document.getElementById('boss-hud'),
+      bossName: document.getElementById('boss-name'),
+      bossHpText: document.getElementById('boss-hp-text'),
+      bossGhostFill: document.getElementById('boss-ghost-fill'),
+      bossHpFill: document.getElementById('boss-hp-fill'),
+      bossPhaseText: document.getElementById('boss-phase-text'),
       crosshair: document.getElementById('crosshair'),
       hitmarker: document.getElementById('hitmarker'),
       alertBanner: document.getElementById('alert-banner'),
@@ -143,6 +149,31 @@ export class HudController {
     this.el.crosshair.classList.toggle('hidden', inBoneMode);
     const bloomPx = Math.round((player.bloom || 0) * (zoomed ? 6 : 15));
     this.el.crosshair.style.setProperty('--bloom', `${bloomPx}px`);
+  }
+
+  updateBossBar(boss) {
+    if (!this.el.bossHud) return;
+    if (!boss || !boss.alive) {
+      this.el.bossHud.classList.add('hidden');
+      this.el.bossHud.classList.remove('exposed');
+      return;
+    }
+
+    this.el.bossHud.classList.remove('hidden');
+    this.el.bossHud.classList.toggle('exposed', boss.kneesExposed);
+    this.el.bossName.textContent = `BOSS: ${boss.config.name.toUpperCase()}`;
+    this.el.bossHpText.textContent = `${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`;
+
+    const hpPct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
+    const ghostPct = Math.max(hpPct, Math.min(100, (boss.ghostHp / boss.maxHp) * 100));
+    this.el.bossHpFill.style.width = `${hpPct}%`;
+    this.el.bossGhostFill.style.width = `${ghostPct}%`;
+
+    if (boss.kneesExposed) {
+      this.el.bossPhaseText.textContent = `DAMAGED KNEES EXPOSED! SHOOT HIS KNEES NOW (${Math.max(0, boss.downedTimer).toFixed(1)}s)`;
+    } else {
+      this.el.bossPhaseText.textContent = `IRON ARMOR • BREAK ${boss.breaksToDown} UPPER WEAK POINTS (${boss.weakPointsBroken}/${boss.breaksToDown})`;
+    }
   }
 
   showHitmarker(tier = 'body') {

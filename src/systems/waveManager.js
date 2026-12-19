@@ -16,9 +16,14 @@ export class WaveManager {
     this.day = day;
     this.spawnQueue = [];
     this.spawnTimer = 0.8;
+    this.isBossDay = day % 6 === 0;
 
-    // Day 1 includes all 3 archetypes so the player experiences the full core loop immediately
-    if (day === 1) {
+    // Every 6th day: ONLY 1 Boss Titan spawns!
+    if (this.isBossDay) {
+      this.spawnQueue = ['iron_wall'];
+      this.spawnTimer = 0.6;
+    } else if (day === 1) {
+      // Day 1 includes all 3 archetypes so the player experiences the full core loop immediately
       this.spawnQueue = ['attack', 'rock', 'attack', 'wall', 'rock'];
     } else if (day === 2) {
       this.spawnQueue = ['attack', 'attack', 'rock', 'wall', 'attack', 'rock', 'wall'];
@@ -59,14 +64,18 @@ export class WaveManager {
     if (this.spawnTimer <= 0) {
       const typeKey = this.spawnQueue.shift();
       const cfg = TITAN_TYPES[typeKey];
-      const dayScale = 1 + (this.day - 1) * 0.16;
+      const dayScale = cfg.isBoss
+        ? 1 + (Math.max(1, Math.floor(this.day / 6)) - 1) * 0.45
+        : 1 + (this.day - 1) * 0.16;
 
-      const spawnX =
-        typeKey === 'wall'
+      const spawnX = cfg.isBoss
+        ? 0
+        : typeKey === 'wall'
           ? (Math.random() - 0.5) * 18
           : (Math.random() - 0.5) * 76;
-      const spawnZ =
-        WORLD.SPAWN_Z_MIN + Math.random() * (WORLD.SPAWN_Z_MAX - WORLD.SPAWN_Z_MIN);
+      const spawnZ = cfg.isBoss
+        ? 162
+        : WORLD.SPAWN_Z_MIN + Math.random() * (WORLD.SPAWN_Z_MAX - WORLD.SPAWN_Z_MIN);
 
       const titan = new Titan(
         this.scene,
@@ -76,8 +85,13 @@ export class WaveManager {
       );
       activeTitans.push(titan);
 
-      if (typeKey === 'wall') {
-        onSpawnAlert?.('WARNING: COLOSSAL WALL TITAN APPROACHING THE MAIN GATE!');
+      if (cfg.isBoss) {
+        onSpawnAlert?.(
+          `BOSS DAY ${this.day} — ${cfg.name.toUpperCase()} APPROACHES! BREAK 2 WEAK POINTS TO EXPOSE HIS KNEES!`,
+          true
+        );
+      } else if (typeKey === 'wall') {
+        onSpawnAlert?.('WARNING: COLOSSAL WALL TITAN APPROACHING THE MAIN GATE!', false);
       }
 
       const baseInterval = Math.max(2.1, 4.6 - this.day * 0.25);

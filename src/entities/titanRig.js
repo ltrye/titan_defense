@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getTitanMaterialSet } from '../engine/textures.js';
+import { getTitanMaterialSet, getIronArmorMaterial } from '../engine/textures.js';
 
 /**
  * Builds a high-detail procedural anatomical Titan rig with PBR textures,
@@ -10,11 +10,13 @@ export function createTitanRig(titanId, config) {
   const root = new THREE.Group();
   const s = config.height / 20.0; // baseline 20m = 1.0 unit scale
   const b = config.build;
+  const isIronWall = config.id === 'iron_wall';
 
   // Clone PBR materials per instance so hit-flash emissive doesn't affect other titans
   const baseMats = getTitanMaterialSet(config.id);
   const skinMat = baseMats.skinMat.clone();
   const muscleMat = baseMats.muscleMat.clone();
+  const ironMat = isIronWall ? getIronArmorMaterial().clone() : null;
 
   const hairMat = new THREE.MeshStandardMaterial({
     color: config.colors.hair,
@@ -204,8 +206,8 @@ export function createTitanRig(titanId, config) {
     headGroup.add(eye);
   });
 
-  // Layered hair mane (Attack & Rock Titans; Wall Titan is flayed colossal)
-  if (config.id !== 'wall') {
+  // Layered hair mane (Attack & Rock Titans; Wall & Iron Wall are flayed colossi)
+  if (config.id !== 'wall' && config.id !== 'iron_wall') {
     const hairCap = new THREE.Mesh(
       new THREE.SphereGeometry(headR * 1.03, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
       hairMat
@@ -328,63 +330,155 @@ export function createTitanRig(titanId, config) {
     rightArm.hand.add(heldBoulder);
   }
 
-  // ── Sculpted Legs (quads, kneecaps, calves, arched feet) ──
+  // ── Sculpted Legs (mutated forged iron armor on Iron Wall boss!) ──
+  const damagedKneeNodes = [];
+  const damagedKneeHitboxes = [];
+
   function buildLeg(side) {
     const dir = side === 'left' ? 1 : -1;
     const kneeName = side === 'left' ? 'leftKnee' : 'rightKnee';
     const footName = side === 'left' ? 'leftFoot' : 'rightFoot';
     const legR = 1.02 * s * (0.5 + b.torsoWidth * 0.5);
 
+    const legMainMat = isIronWall ? ironMat : skinMat;
+    const legPlateMat = isIronWall ? ironMat : muscleMat;
+
     const hip = new THREE.Group();
     hip.position.set(dir * torsoW * 0.27, -0.35 * s, 0);
     hips.add(hip);
 
     const thigh = tagMesh(
-      new THREE.Mesh(new THREE.CylinderGeometry(legR * 1.08, legR * 0.8, thighLen, 12), skinMat),
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(legR * (isIronWall ? 1.18 : 1.08), legR * (isIronWall ? 0.96 : 0.8), thighLen, 12),
+        legMainMat
+      ),
       kneeName
     );
     thigh.position.y = -thighLen * 0.5;
     hip.add(thigh);
+
+    // Extra mutated iron thigh armor band on Iron Wall
+    if (isIronWall) {
+      const thighGuard = new THREE.Mesh(
+        new THREE.BoxGeometry(legR * 2.25, thighLen * 0.65, legR * 2.15),
+        ironMat
+      );
+      thighGuard.position.set(0, -thighLen * 0.45, legR * 0.15);
+      thighGuard.castShadow = true;
+      hip.add(thighGuard);
+    }
 
     const knee = new THREE.Group();
     knee.position.y = -thighLen;
     hip.add(knee);
 
     const kneeCap = tagMesh(
-      new THREE.Mesh(new THREE.SphereGeometry(legR * 0.84, 10, 8), muscleMat),
+      new THREE.Mesh(
+        isIronWall
+          ? new THREE.DodecahedronGeometry(legR * 1.15, 0)
+          : new THREE.SphereGeometry(legR * 0.84, 10, 8),
+        legPlateMat
+      ),
       kneeName
     );
-    kneeCap.scale.set(0.95, 1.05, 1.05);
+    kneeCap.scale.set(0.98, 1.08, 1.12);
     knee.add(kneeCap);
 
     const kneeAnchor = new THREE.Object3D();
-    kneeAnchor.position.set(0, 0, legR * 0.82);
+    kneeAnchor.position.set(0, 0, legR * 0.88);
     knee.add(kneeAnchor);
 
-    // Muscular upper calf + tapered ankle
+    // Iron Wall: Exposed Damaged Knee Core & Generous Hitbox (revealed when boss falls after 2 weak-point breaks!)
+    if (isIronWall) {
+      const dmgGroup = new THREE.Group();
+      dmgGroup.position.set(0, 0, legR * 1.05);
+      dmgGroup.visible = false;
+
+      const dmgCore = new THREE.Mesh(
+        new THREE.OctahedronGeometry(legR * 0.95, 1),
+        new THREE.MeshBasicMaterial({ color: 0xffd24c })
+      );
+      dmgGroup.add(dmgCore);
+
+      const dmgGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(legR * 1.45, 14, 10),
+        new THREE.MeshBasicMaterial({
+          color: 0xff3d14,
+          transparent: true,
+          opacity: 0.58,
+          depthWrite: false,
+        })
+      );
+      dmgGroup.add(dmgGlow);
+
+      const dmgRing = new THREE.Mesh(
+        new THREE.RingGeometry(legR * 1.5, legR * 1.85, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe466,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.95,
+        })
+      );
+      dmgGroup.add(dmgRing);
+
+      const dmgHitbox = new THREE.Mesh(
+        new THREE.SphereGeometry(legR * 2.15, 10, 8),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      dmgHitbox.userData = { titanId, partName: kneeName, isWeakPoint: false, isDamagedKnee: true };
+      dmgGroup.add(dmgHitbox);
+
+      knee.add(dmgGroup);
+      damagedKneeNodes.push({ group: dmgGroup, core: dmgCore, ring: dmgRing });
+      damagedKneeHitboxes.push(dmgHitbox);
+    }
+
+    // Muscular upper calf / heavy forged iron greave
     const calf = tagMesh(
-      new THREE.Mesh(new THREE.CylinderGeometry(legR * 0.86, legR * 0.58, shinLen, 12), skinMat),
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(legR * (isIronWall ? 1.04 : 0.86), legR * (isIronWall ? 0.92 : 0.58), shinLen, 12),
+        legMainMat
+      ),
       footName
     );
     calf.position.y = -shinLen * 0.5;
     knee.add(calf);
 
-    const calfMuscle = new THREE.Mesh(new THREE.SphereGeometry(legR * 0.68, 10, 8), muscleMat);
-    calfMuscle.scale.set(0.88, 1.45, 0.9);
-    calfMuscle.position.set(0, -shinLen * 0.34, -legR * 0.28);
-    knee.add(calfMuscle);
+    if (isIronWall) {
+      // Heavy riveted iron shin plate
+      const greave = new THREE.Mesh(
+        new THREE.BoxGeometry(legR * 2.1, shinLen * 0.82, legR * 2.15),
+        ironMat
+      );
+      greave.position.set(0, -shinLen * 0.52, legR * 0.16);
+      greave.castShadow = true;
+      knee.add(greave);
+    } else {
+      const calfMuscle = new THREE.Mesh(new THREE.SphereGeometry(legR * 0.68, 10, 8), muscleMat);
+      calfMuscle.scale.set(0.88, 1.45, 0.9);
+      calfMuscle.position.set(0, -shinLen * 0.34, -legR * 0.28);
+      knee.add(calfMuscle);
+    }
 
     const foot = new THREE.Group();
     foot.position.y = -shinLen;
     knee.add(foot);
 
     const footArch = tagMesh(
-      new THREE.Mesh(new THREE.CapsuleGeometry(legR * 0.62, legR * 1.45, 6, 10), muscleMat),
+      new THREE.Mesh(
+        isIronWall
+          ? new THREE.BoxGeometry(legR * 2.5, legR * 1.35, legR * 3.4)
+          : new THREE.CapsuleGeometry(legR * 0.62, legR * 1.45, 6, 10),
+        legPlateMat
+      ),
       footName
     );
-    footArch.rotation.x = Math.PI / 2;
-    footArch.scale.set(1.15, 1.0, 0.68);
-    footArch.position.set(0, legR * 0.38, legR * 0.55);
+    if (!isIronWall) {
+      footArch.rotation.x = Math.PI / 2;
+      footArch.scale.set(1.15, 1.0, 0.68);
+    }
+    footArch.position.set(0, legR * (isIronWall ? 0.65 : 0.38), legR * 0.55);
     foot.add(footArch);
 
     const footAnchor = new THREE.Object3D();
@@ -501,6 +595,24 @@ export function createTitanRig(titanId, config) {
       rightFoot: rightLeg.footAnchor,
     },
     hitMeshes,
+    damagedKnees: {
+      hitboxes: damagedKneeHitboxes,
+      setExposed(exposed) {
+        for (const node of damagedKneeNodes) {
+          node.group.visible = exposed;
+        }
+      },
+      animate(dt, cameraPos) {
+        const pulse = 1 + Math.sin(performance.now() * 0.018) * 0.16;
+        for (const node of damagedKneeNodes) {
+          if (!node.group.visible) continue;
+          node.core.scale.setScalar(pulse);
+          node.core.rotation.y += dt * 5;
+          node.ring.lookAt(cameraPos);
+          node.ring.rotation.z += dt * 3.5;
+        }
+      },
+    },
     weakPoint: {
       group: wpGroup,
       core: wpCore,
@@ -522,6 +634,10 @@ export function createTitanRig(titanId, config) {
       skinMat.emissiveIntensity = intensity * 0.35;
       muscleMat.emissive.setHex(0xff5533);
       muscleMat.emissiveIntensity = intensity * 0.28;
+      if (ironMat) {
+        ironMat.emissive.setHex(0x88aaff);
+        ironMat.emissiveIntensity = intensity * 0.2;
+      }
     },
   };
 }

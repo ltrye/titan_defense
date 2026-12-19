@@ -53,7 +53,7 @@ export function getTitanMaterialSet(type) {
 
   const size = 256;
 
-  if (type === 'wall') {
+  if (type === 'wall' || type === 'iron_wall') {
     // Colossal flayed muscle fibers with pale sinew striations & dark crevices
     const { canvas: diffC, ctx: dCtx } = makeCanvas(size);
     const { canvas: bumpC, ctx: bCtx } = makeCanvas(size);
@@ -201,6 +201,65 @@ export function getTitanMaterialSet(type) {
   const res = { skinMat, muscleMat };
   cache.set(type, res);
   return res;
+}
+
+export function getIronArmorMaterial() {
+  const key = 'mutated_iron_armor';
+  if (cache.has(key)) return cache.get(key);
+
+  const size = 256;
+  const { canvas: diffC, ctx: dCtx } = makeCanvas(size);
+  const { canvas: bumpC, ctx: bCtx } = makeCanvas(size);
+
+  createSeamlessNoise(dCtx, size, 0x3b4048, 30, 1.4);
+  createSeamlessNoise(bCtx, size, 0x808080, 62, 1.4);
+
+  // Forged iron plate seams & hammered metallic striations
+  for (let y = 0; y < size; y += 32) {
+    dCtx.strokeStyle = 'rgba(18, 20, 24, 0.85)';
+    dCtx.lineWidth = 3;
+    dCtx.beginPath();
+    dCtx.moveTo(0, y);
+    dCtx.lineTo(size, y);
+    dCtx.stroke();
+
+    bCtx.strokeStyle = '#141414';
+    bCtx.lineWidth = 4;
+    bCtx.beginPath();
+    bCtx.moveTo(0, y);
+    bCtx.lineTo(size, y);
+    bCtx.stroke();
+
+    // Metallic sheen highlights along plate edges
+    dCtx.strokeStyle = 'rgba(155, 168, 185, 0.35)';
+    dCtx.lineWidth = 1.5;
+    dCtx.beginPath();
+    dCtx.moveTo(0, y + 3);
+    dCtx.lineTo(size, y + 3);
+    dCtx.stroke();
+  }
+
+  for (let x = 0; x < size; x += 64) {
+    dCtx.strokeStyle = 'rgba(20, 22, 26, 0.7)';
+    dCtx.lineWidth = 2.5;
+    dCtx.beginPath();
+    dCtx.moveTo(x, 0);
+    dCtx.lineTo(x, size);
+    dCtx.stroke();
+  }
+
+  const map = toTexture(diffC, 2, 2, true);
+  const bumpMap = toTexture(bumpC, 2, 2, false);
+
+  const mat = new THREE.MeshStandardMaterial({
+    map,
+    bumpMap,
+    bumpScale: 0.34,
+    roughness: 0.36,
+    metalness: 0.82,
+  });
+  cache.set(key, mat);
+  return mat;
 }
 
 export function getFabricMaterial(hexColor, roughness = 0.85) {

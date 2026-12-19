@@ -18,12 +18,20 @@ export class Titan {
     this.mass = config.mass || 1.2;
 
     this.dayScale = dayScale;
+    this.isBoss = Boolean(config.isBoss);
+    this.isIronWall = config.id === 'iron_wall';
     this.maxHp = Math.round(config.maxHp * dayScale);
     this.hp = this.maxHp;
     this.ghostHp = this.maxHp;
     this.ghostDelay = 0;
     this.alive = true;
     this.shouldRemove = false;
+
+    // Iron Wall Boss mechanics: break 2 upper weak points -> falls to knees -> shoot damaged knees
+    this.weakPointsBroken = 0;
+    this.breaksToDown = config.breaksToDown || 2;
+    this.downedTimer = 0;
+    this.kneesExposed = false;
 
     this.rig = createTitanRig(this.id, config);
     this.root = this.rig.root;
@@ -32,7 +40,7 @@ export class Titan {
     this.root.rotation.y = Math.PI;
     scene.add(this.root);
 
-    // State machine: 'move' | 'windup' | 'recover' | 'stagger' | 'dead'
+    // State machine: 'move' | 'windup' | 'recover' | 'stagger' | 'downed' | 'dead'
     this.state = 'move';
     this.stateTimer = 0;
     this.attackCooldown = 0.6 + Math.random() * 0.8;
@@ -58,31 +66,37 @@ export class Titan {
         ? config.minThrowRange + Math.random() * (config.attackRange - config.minThrowRange)
         : config.attackRange;
 
-    // Weak point lifecycle: appears every 8-10s, lasts 4s, has internal hidden HP
+    // Weak point lifecycle: appears every 8-10s (faster initial on Boss so action begins immediately)
     this.weakPointActive = false;
     this.weakPointPart = null;
     this.weakPointMaxHp = config.weakPointHp || 70;
     this.weakPointHp = this.weakPointMaxHp;
     this.wpHitPop = 0;
-    this.weakPointTimer =
-      WEAK_POINT.INITIAL_MIN_DELAY +
-      Math.random() * (WEAK_POINT.INITIAL_MAX_DELAY - WEAK_POINT.INITIAL_MIN_DELAY);
+    this.weakPointTimer = this.isBoss
+      ? 1.4
+      : WEAK_POINT.INITIAL_MIN_DELAY +
+        Math.random() * (WEAK_POINT.INITIAL_MAX_DELAY - WEAK_POINT.INITIAL_MIN_DELAY);
 
     this.rig.updateHealthBar(1, false, config.name, 1);
   }
 
   getRaycastTargets() {
     if (!this.alive) return [];
-    if (this.weakPointActive) {
-      return [this.rig.weakPoint.hitbox, ...this.rig.hitMeshes];
+    const list = [];
+    if (this.kneesExposed && this.rig.damagedKnees?.hitboxes?.length) {
+      list.push(...this.rig.damagedKnees.hitboxes);
     }
-    return this.rig.hitMeshes;
+    if (this.weakPointActive) {
+      list.push(this.rig.weakPoint.hitbox);
+    }
+    list.push(...this.rig.hitMeshes);
+    return list;
   }
 
   getAimCenter(out = new THREE.Vector3()) {
     return out.set(
       this.root.position.x,
-      this.root.position.y + this.config.height * 0.58,
+      this.root.position.y + this.config.height * (this.kneesExposed ? 0.32 : 0.58),
       this.root.position.z
     );
   }
@@ -108,7 +122,8 @@ export class Titan {
     this.weakPointHp = this.weakPointMaxHp;
     this.wpHitPop = 0;
     this.rig.weakPoint.setHeat(1.0, 0);
-    this.weakPointTimer = WEAK_POINT.ACTIVE_DURATION;
+    // Boss weak points stay open slightly longer (5.2s) for clear readability
+    this.weakPointTimer = this.isBoss ? WEAK_POINT.ACTIVE_DURATION + 1.2 : WEAK_POINT.ACTIVE_DURATION;
   }
 
   clearWeakPoint() {
@@ -117,9 +132,10 @@ export class Titan {
     this.wpHitPop = 0;
     this.rig.weakPoint.group.visible = false;
     this.rig.weakPoint.setHeat(1.0, 0);
-    this.weakPointTimer =
-      WEAK_POINT.MIN_COOLDOWN +
-      Math.random() * (WEAK_POINT.MAX_COOLDOWN - WEAK_POINT.MIN_COOLDOWN);
+    this.weakPointTimer = this.isBoss
+      ? 4.2 + Math.random() * 1.6
+      : WEAK_POINT.MIN_COOLDOWN +
+        Math.random() * (WEAK_POINT.MAX_COOLDOWN - WEAK_POINT.MIN_COOLDOWN);
   }
 
   _applyHitFlinch(partName, strength = 1.0) {
@@ -140,9 +156,109 @@ export class Titan {
     }
   }
 
-  takeDamage(baseDamage, hitPart, isWeakPointHit, hitPos, callbacks, weakPointMultiplier = 14.0) {
-    if (!this.alive) return { killed: false, hitWeakPoint: false, shattered: false };
+  takeDamage(
+    baseDamage,
+    hitPart,
+    isWeakPointHit,
+    hitPos,
+    callbacks,
+    weakPointMultiplier = 14.0,
+    isDamagedKneeHit = false
+  ) {
+    if (!this.alive) {
+      return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: false };
+    }
 
+    const isLegPart =
+      hitPart === 'leftKnee' ||
+      hitPart === 'rightKnee' ||
+      hitPart === 'leftFoot' ||
+      hitPart === 'rightFoot';
+
+    // ── IRON WALL BOSS SPECIAL MECHANICS ──
+    if (this.isIronWall) {
+      this.hitFlash = 1.0;
+      this.ghostDelay = 0.22;
+
+      // Phase 2: Kneeling / Downed -> shooting his damaged knees is the ONLY way to deal adequate damage!
+      if (this.kneesExposed) {
+        const hitKnee = isDamagedKneeHit || hitPart === 'leftKnee' || hitPart === 'rightKnee';
+        if (hitKnee) {
+          const kneeDmg = Math.round(baseDamage * 4.8);
+          this.hp = Math.max(0, this.hp - kneeDmg);
+          this._applyHitFlinch('torso', 1.4);
+          callbacks?.onDamagedKneeHit?.(this, hitPos, kneeDmg);
+
+          if (this.hp <= 0) {
+            this.die(callbacks);
+            return { killed: true, hitWeakPoint: false, shattered: false, hitDamagedKnee: true, deflected: false };
+          }
+          this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+          return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: true, deflected: false };
+        }
+
+        // Non-knee hit while downed deals minimal glancing damage
+        const chipDmg = Math.max(1, Math.round(baseDamage * 0.22));
+        this.hp = Math.max(0, this.hp - chipDmg);
+        if (this.hp <= 0) {
+          this.die(callbacks);
+          return { killed: true, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: true, hitIron: isLegPart, actualDamage: chipDmg };
+        }
+        this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+        return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: true, hitIron: isLegPart, actualDamage: chipDmg };
+      }
+
+      // Phase 1: Standing Armored -> break 2 upper-body weak points to make him fall and damage his knees!
+      const hitActiveWeakPoint =
+        this.weakPointActive && (isWeakPointHit || hitPart === this.weakPointPart);
+
+      if (hitActiveWeakPoint) {
+        this._applyHitFlinch(this.weakPointPart || hitPart, 1.5);
+        this.weakPointHp -= baseDamage;
+        this.wpHitPop = Math.min(0.7, this.wpHitPop + 0.4);
+        const progress = Math.min(1, 1 - Math.max(0, this.weakPointHp) / this.weakPointMaxHp);
+
+        if (this.weakPointHp <= 0) {
+          this.weakPointsBroken += 1;
+          const breakChip = Math.round(baseDamage * 5.0);
+          this.hp = Math.max(1, this.hp - breakChip); // Knees finish him off unless already tiny HP
+          const wpPos = new THREE.Vector3();
+          this.rig.weakPoint.group.getWorldPosition(wpPos);
+          this.clearWeakPoint();
+
+          if (this.weakPointsBroken >= this.breaksToDown) {
+            this.weakPointsBroken = 0;
+            this.triggerDowned();
+            callbacks?.onBossDowned?.(this, wpPos, breakChip);
+          } else {
+            this.triggerStagger();
+            callbacks?.onBossWeakPointBreak?.(this, wpPos, breakChip, this.weakPointsBroken, this.breaksToDown);
+          }
+
+          this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+          return { killed: false, hitWeakPoint: true, shattered: true, hitDamagedKnee: false, deflected: false };
+        } else {
+          const tickDmg = Math.max(2, Math.round(baseDamage * 0.65));
+          this.hp = Math.max(1, this.hp - tickDmg);
+          callbacks?.onWeakPointHit?.(this, hitPos, tickDmg, progress);
+          this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name, this.ghostHp / this.maxHp);
+          return { killed: false, hitWeakPoint: true, shattered: false, hitDamagedKnee: false, deflected: false };
+        }
+      }
+
+      // Non-weak-point hit while Iron Wall is standing -> armor deflects (iron legs hardest!)
+      const armorDmg = Math.max(1, Math.round(baseDamage * (isLegPart ? 0.14 : 0.2)));
+      this.hp = Math.max(0, this.hp - armorDmg);
+      this._applyHitFlinch(hitPart, 0.35);
+      if (this.hp <= 0) {
+        this.die(callbacks);
+        return { killed: true, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: true, hitIron: isLegPart, actualDamage: armorDmg };
+      }
+      this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name, this.ghostHp / this.maxHp);
+      return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: true, hitIron: isLegPart, actualDamage: armorDmg };
+    }
+
+    // ── STANDARD TITANS (Attack / Wall / Rock) ──
     const hitActiveWeakPoint =
       this.weakPointActive && (isWeakPointHit || hitPart === this.weakPointPart);
 
@@ -170,10 +286,10 @@ export class Titan {
 
         if (this.hp <= 0) {
           this.die(callbacks);
-          return { killed: true, hitWeakPoint: true, shattered: true };
+          return { killed: true, hitWeakPoint: true, shattered: true, hitDamagedKnee: false, deflected: false };
         }
         this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
-        return { killed: false, hitWeakPoint: true, shattered: true };
+        return { killed: false, hitWeakPoint: true, shattered: true, hitDamagedKnee: false, deflected: false };
       } else {
         // Weak Point damaged (not yet broken): deals boosted damage & swells up
         const tickDmg = Math.round(baseDamage * 2.4);
@@ -182,7 +298,7 @@ export class Titan {
 
         if (this.hp <= 0) {
           this.die(callbacks);
-          return { killed: true, hitWeakPoint: true, shattered: false };
+          return { killed: true, hitWeakPoint: true, shattered: false, hitDamagedKnee: false, deflected: false };
         }
         this.rig.updateHealthBar(
           this.hp / this.maxHp,
@@ -190,7 +306,7 @@ export class Titan {
           this.config.name,
           this.ghostHp / this.maxHp
         );
-        return { killed: false, hitWeakPoint: true, shattered: false };
+        return { killed: false, hitWeakPoint: true, shattered: false, hitDamagedKnee: false, deflected: false };
       }
     }
 
@@ -201,7 +317,7 @@ export class Titan {
 
     if (this.hp <= 0) {
       this.die(callbacks);
-      return { killed: true, hitWeakPoint: false, shattered: false };
+      return { killed: true, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: false };
     }
 
     this.rig.updateHealthBar(
@@ -210,10 +326,20 @@ export class Titan {
       this.config.name,
       this.ghostHp / this.maxHp
     );
-    return { killed: false, hitWeakPoint: false, shattered: false };
+    return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: false };
+  }
+
+  triggerDowned() {
+    this.state = 'downed';
+    this.downedTimer = this.config.downedDuration || 9.0;
+    this.kneesExposed = true;
+    this.clearWeakPoint();
+    this.rig.damagedKnees?.setExposed(true);
+    this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
   }
 
   triggerStagger() {
+    if (this.state === 'downed') return;
     this.state = 'stagger';
     this.staggerTimer = this.config.staggerDuration;
     this.flinchTorso = 0.25;
@@ -229,6 +355,8 @@ export class Titan {
     this.state = 'dead';
     this.deathTimer = 0;
     this.deathCrashed = false;
+    this.kneesExposed = false;
+    this.rig.damagedKnees?.setExposed(false);
     this.clearWeakPoint();
     if (this.rig.heldBoulder) this.rig.heldBoulder.visible = false;
     this.rig.hpSprite.visible = false;
@@ -249,7 +377,7 @@ export class Titan {
         this.ghostHp = Math.max(this.hp, this.ghostHp - this.maxHp * 0.55 * dt);
         this.rig.updateHealthBar(
           this.hp / this.maxHp,
-          this.state === 'stagger',
+          this.state === 'stagger' || this.state === 'downed',
           this.config.name,
           this.ghostHp / this.maxHp
         );
@@ -273,7 +401,6 @@ export class Titan {
 
       if (p >= 1 && !this.deathCrashed) {
         this.deathCrashed = true;
-        // Impact point behind the titan's feet where its colossal torso slams the earth
         const crashPos = this.root.position
           .clone()
           .add(new THREE.Vector3(0, 0.5, this.config.height * 0.45));
@@ -286,16 +413,32 @@ export class Titan {
       return;
     }
 
-    // Wall Titan ambient rising heat steam from its colossal shoulders
-    if (this.type === 'wall') {
+    // Colossal Wall / Iron Wall ambient rising furnace steam
+    if (this.type === 'wall' || this.isIronWall) {
       this.steamTimer -= dt;
       if (this.steamTimer <= 0) {
-        this.steamTimer = 0.22 + Math.random() * 0.2;
+        this.steamTimer = this.isIronWall ? 0.16 : 0.22 + Math.random() * 0.2;
         const shoulderPos = new THREE.Vector3();
         (Math.random() < 0.5 ? this.rig.anchors.leftShoulder : this.rig.anchors.rightShoulder)
           .getWorldPosition(shoulderPos);
         context.onAmbientSteam?.(shoulderPos);
       }
+    }
+
+    // Downed / Kneeling Boss Phase (damaged knees exposed!)
+    if (this.state === 'downed') {
+      this.downedTimer -= dt;
+      this._animateDowned(dt);
+      this.rig.damagedKnees?.animate(dt, camera.position);
+      if (this.downedTimer <= 0) {
+        this.state = 'move';
+        this.kneesExposed = false;
+        this.rig.damagedKnees?.setExposed(false);
+        this.weakPointTimer = 1.8;
+        context.onBossRecovered?.(this);
+        this.rig.updateHealthBar(this.hp / this.maxHp, false, this.config.name, this.ghostHp / this.maxHp);
+      }
+      return;
     }
 
     // Weak point timer & hit scale-up feedback
@@ -398,7 +541,7 @@ export class Titan {
   }
 
   _executeAttack(context) {
-    if (this.type === 'wall') {
+    if (this.type === 'wall' || this.isIronWall) {
       // Slam the Main Gate
       context.onGateSlam(
         this.config.damage,
@@ -429,7 +572,7 @@ export class Titan {
 
   _animateWalk(dt, context) {
     // Slower stride cadence for colossal giants sells massive inertia & weight
-    const strideRate = this.type === 'attack' ? 4.6 : this.type === 'wall' ? 1.85 : 3.0;
+    const strideRate = this.isIronWall ? 1.15 : this.type === 'attack' ? 4.6 : this.type === 'wall' ? 1.85 : 3.0;
     const prevSin = Math.sin(this.animTime);
     this.animTime += dt * strideRate;
     const curSin = Math.sin(this.animTime);
@@ -443,7 +586,7 @@ export class Titan {
       context.onTitanFootstep?.(footPos, this.mass, this.root.position.z);
     }
 
-    const swing = curSin * (this.type === 'attack' ? 0.72 : 0.46);
+    const swing = curSin * (this.type === 'attack' ? 0.72 : this.isIronWall ? 0.36 : 0.46);
     const j = this.rig.joints;
 
     j.leftLeg.hip.rotation.x = lerp(j.leftLeg.hip.rotation.x, swing, dt * 10);
@@ -458,7 +601,7 @@ export class Titan {
 
     const forwardLean = this.type === 'attack' ? 0.24 : 0.1;
     j.spine.rotation.x = lerp(j.spine.rotation.x, forwardLean, dt * 6);
-    j.spine.rotation.z = lerp(j.spine.rotation.z, Math.cos(this.animTime) * (this.type === 'wall' ? 0.09 : 0.06), dt * 7);
+    j.spine.rotation.z = lerp(j.spine.rotation.z, Math.cos(this.animTime) * (this.type === 'wall' || this.isIronWall ? 0.09 : 0.06), dt * 7);
     j.head.rotation.x = lerp(j.head.rotation.x, 0.05, dt * 8);
 
     // Weighted hip bob minus downward stomp settle
@@ -484,7 +627,7 @@ export class Titan {
     const j = this.rig.joints;
     // Cubic ease-in anticipation for heavy telegraphing
     const ease = t * t;
-    if (this.type === 'wall') {
+    if (this.type === 'wall' || this.isIronWall) {
       j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -2.85 * ease, dt * 8);
       j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -2.85 * ease, dt * 8);
       j.spine.rotation.x = lerp(j.spine.rotation.x, -0.3 * ease, dt * 6);
@@ -503,7 +646,7 @@ export class Titan {
 
   _animateAttackRecover(dt) {
     const j = this.rig.joints;
-    if (this.type === 'wall') {
+    if (this.type === 'wall' || this.isIronWall) {
       j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.35, dt * 18);
       j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.35, dt * 18);
       j.spine.rotation.x = lerp(j.spine.rotation.x, 0.45, dt * 16);
@@ -517,6 +660,27 @@ export class Titan {
       j.spine.rotation.y = lerp(j.spine.rotation.y, 0.45, dt * 16);
       j.spine.rotation.x = lerp(j.spine.rotation.x, 0.28, dt * 14);
     }
+  }
+
+  _animateDowned(dt) {
+    const j = this.rig.joints;
+    const heave = Math.sin(performance.now() * 0.006) * 0.05;
+    // Crash heavily onto both knees — damaged knees jut forward in clear view of the wall!
+    j.hips.position.y = lerp(j.hips.position.y, this.rig.hipBaseY * 0.44, dt * 6);
+    j.leftLeg.hip.rotation.x = lerp(j.leftLeg.hip.rotation.x, -0.85, dt * 6);
+    j.rightLeg.hip.rotation.x = lerp(j.rightLeg.hip.rotation.x, -0.85, dt * 6);
+    j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, 1.55, dt * 6);
+    j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 1.55, dt * 6);
+
+    j.spine.rotation.x = lerp(j.spine.rotation.x, 0.45 + heave, dt * 5);
+    j.spine.rotation.z = lerp(j.spine.rotation.z, 0, dt * 6);
+    j.head.rotation.x = lerp(j.head.rotation.x, 0.35, dt * 6);
+
+    // Colossal arms slump downward to the ground
+    j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.55, dt * 5);
+    j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.55, dt * 5);
+    j.leftArm.shoulder.rotation.z = lerp(j.leftArm.shoulder.rotation.z, 0.35, dt * 5);
+    j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.35, dt * 5);
   }
 
   _animateStagger(dt) {
