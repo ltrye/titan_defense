@@ -156,9 +156,11 @@ export class HudController {
     if (!boss || !boss.alive) {
       this.el.bossHud.classList.add('hidden');
       this.el.bossHud.classList.remove('exposed');
+      document.body.classList.remove('boss-active');
       return;
     }
 
+    document.body.classList.add('boss-active');
     this.el.bossHud.classList.remove('hidden');
     this.el.bossHud.classList.toggle('exposed', boss.kneesExposed);
     this.el.bossName.textContent = `BOSS: ${boss.config.name.toUpperCase()}`;

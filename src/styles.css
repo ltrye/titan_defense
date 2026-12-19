@@ -1064,3 +1064,14 @@ body.touch-device .rage-track {
     margin-top: 3px;
   }
 }
+
+/* Shift alert banner cleanly below Boss HUD bar when Boss is active */
+body.boss-active .alert-banner {
+  top: 162px;
+}
+
+@media (max-width: 920px), (max-height: 540px) {
+  body.boss-active .alert-banner {
+    top: 112px;
+  }
+}
