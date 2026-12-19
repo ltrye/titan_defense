@@ -15,10 +15,13 @@ export class Titan {
     this.scene = scene;
     this.config = config;
     this.type = config.id;
+    this.mass = config.mass || 1.2;
 
     this.dayScale = dayScale;
     this.maxHp = Math.round(config.maxHp * dayScale);
     this.hp = this.maxHp;
+    this.ghostHp = this.maxHp;
+    this.ghostDelay = 0;
     this.alive = true;
     this.shouldRemove = false;
 
@@ -36,8 +39,20 @@ export class Titan {
     this.animTime = Math.random() * Math.PI * 2;
     this.staggerTimer = 0;
     this.deathTimer = 0;
+    this.deathCrashed = false;
     this.hitFlash = 0;
-    this.targetX = config.targetType === 'gate' ? (Math.random() - 0.5) * 4.5 : (Math.random() - 0.5) * 62;
+    this.steamTimer = Math.random() * 0.4;
+
+    // Localized additive hit-flinch impulses so bullets physically rock the Titan
+    this.flinchHead = 0;
+    this.flinchTorso = 0;
+    this.flinchSide = 0;
+    this.stompDrop = 0;
+
+    this.targetX =
+      config.targetType === 'gate'
+        ? (Math.random() - 0.5) * 4.5
+        : (Math.random() - 0.5) * 68;
     this.stopZ =
       config.id === 'rock'
         ? config.minThrowRange + Math.random() * (config.attackRange - config.minThrowRange)
@@ -53,7 +68,7 @@ export class Titan {
       WEAK_POINT.INITIAL_MIN_DELAY +
       Math.random() * (WEAK_POINT.INITIAL_MAX_DELAY - WEAK_POINT.INITIAL_MIN_DELAY);
 
-    this.rig.updateHealthBar(1, false, config.name);
+    this.rig.updateHealthBar(1, false, config.name, 1);
   }
 
   getRaycastTargets() {
@@ -107,6 +122,24 @@ export class Titan {
       Math.random() * (WEAK_POINT.MAX_COOLDOWN - WEAK_POINT.MIN_COOLDOWN);
   }
 
+  _applyHitFlinch(partName, strength = 1.0) {
+    const massDamp = 1 / Math.sqrt(this.mass);
+    const s = strength * massDamp;
+    if (partName === 'head') {
+      this.flinchHead = Math.min(0.42, this.flinchHead + 0.16 * s);
+      this.flinchTorso = Math.min(0.2, this.flinchTorso + 0.05 * s);
+    } else if (partName === 'leftShoulder' || partName === 'leftHand') {
+      this.flinchSide = Math.max(-0.22, Math.min(0.22, this.flinchSide - 0.09 * s));
+      this.flinchTorso = Math.min(0.2, this.flinchTorso + 0.05 * s);
+    } else if (partName === 'rightShoulder' || partName === 'rightHand') {
+      this.flinchSide = Math.max(-0.22, Math.min(0.22, this.flinchSide + 0.09 * s));
+      this.flinchTorso = Math.min(0.2, this.flinchTorso + 0.05 * s);
+    } else {
+      this.flinchTorso = Math.min(0.22, this.flinchTorso + 0.06 * s);
+      this.flinchHead = Math.min(0.25, this.flinchHead + 0.04 * s);
+    }
+  }
+
   takeDamage(baseDamage, hitPart, isWeakPointHit, hitPos, callbacks, weakPointMultiplier = 14.0) {
     if (!this.alive) return { killed: false, hitWeakPoint: false, shattered: false };
 
@@ -114,11 +147,15 @@ export class Titan {
       this.weakPointActive && (isWeakPointHit || hitPart === this.weakPointPart);
 
     this.hitFlash = 1.0;
+    this.ghostDelay = 0.22;
 
     if (hitActiveWeakPoint) {
+      // Stronger physical flinch when weak point is hammered
+      this._applyHitFlinch(this.weakPointPart || hitPart, 1.8);
+
       // Drain internal hidden weak-point HP and pop weak-point scale up for clear hit feedback
       this.weakPointHp -= baseDamage;
-      this.wpHitPop = Math.min(0.65, this.wpHitPop + 0.36);
+      this.wpHitPop = Math.min(0.7, this.wpHitPop + 0.4);
       const progress = Math.min(1, 1 - Math.max(0, this.weakPointHp) / this.weakPointMaxHp);
 
       if (this.weakPointHp <= 0) {
@@ -135,7 +172,7 @@ export class Titan {
           this.die(callbacks);
           return { killed: true, hitWeakPoint: true, shattered: true };
         }
-        this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name);
+        this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
         return { killed: false, hitWeakPoint: true, shattered: true };
       } else {
         // Weak Point damaged (not yet broken): deals boosted damage & swells up
@@ -147,12 +184,18 @@ export class Titan {
           this.die(callbacks);
           return { killed: true, hitWeakPoint: true, shattered: false };
         }
-        this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name);
+        this.rig.updateHealthBar(
+          this.hp / this.maxHp,
+          this.state === 'stagger',
+          this.config.name,
+          this.ghostHp / this.maxHp
+        );
         return { killed: false, hitWeakPoint: true, shattered: false };
       }
     }
 
     // Standard non-weak-point body hit
+    this._applyHitFlinch(hitPart, 0.75);
     const finalDamage = Math.round(baseDamage);
     this.hp = Math.max(0, this.hp - finalDamage);
 
@@ -161,23 +204,31 @@ export class Titan {
       return { killed: true, hitWeakPoint: false, shattered: false };
     }
 
-    this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name);
+    this.rig.updateHealthBar(
+      this.hp / this.maxHp,
+      this.state === 'stagger',
+      this.config.name,
+      this.ghostHp / this.maxHp
+    );
     return { killed: false, hitWeakPoint: false, shattered: false };
   }
 
   triggerStagger() {
     this.state = 'stagger';
     this.staggerTimer = this.config.staggerDuration;
+    this.flinchTorso = 0.25;
+    this.flinchHead = 0.35;
     if (this.rig.heldBoulder) {
       this.rig.heldBoulder.visible = false;
     }
-    this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name);
+    this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
   }
 
   die(callbacks) {
     this.alive = false;
     this.state = 'dead';
     this.deathTimer = 0;
+    this.deathCrashed = false;
     this.clearWeakPoint();
     if (this.rig.heldBoulder) this.rig.heldBoulder.visible = false;
     this.rig.hpSprite.visible = false;
@@ -186,20 +237,65 @@ export class Titan {
 
   update(dt, camera, context) {
     if (this.hitFlash > 0) {
-      this.hitFlash = Math.max(0, this.hitFlash - dt * 6);
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 7);
       this.rig.setHitFlash(this.hitFlash);
     }
 
+    // Delayed chunk-bar catch-up drain on Titan overhead HP bar
+    if (this.alive && this.ghostHp > this.hp) {
+      if (this.ghostDelay > 0) {
+        this.ghostDelay -= dt;
+      } else {
+        this.ghostHp = Math.max(this.hp, this.ghostHp - this.maxHp * 0.55 * dt);
+        this.rig.updateHealthBar(
+          this.hp / this.maxHp,
+          this.state === 'stagger',
+          this.config.name,
+          this.ghostHp / this.maxHp
+        );
+      }
+    }
+
+    // Decay localized flinch & footstep hip drop
+    this.flinchHead = lerp(this.flinchHead, 0, dt * 11);
+    this.flinchTorso = lerp(this.flinchTorso, 0, dt * 10);
+    this.flinchSide = lerp(this.flinchSide, 0, dt * 10);
+    this.stompDrop = lerp(this.stompDrop, 0, dt * 9);
+
     if (!this.alive) {
       this.deathTimer += dt;
-      // Topple backward onto battlefield
-      const p = Math.min(1, this.deathTimer / 1.35);
-      this.root.rotation.x = -p * (Math.PI * 0.48);
-      this.root.position.y = -p * 1.4;
-      if (this.deathTimer > 3.2) {
+      // Heavy accelerating gravitational collapse onto battlefield
+      const fallDur = 1.05 + this.mass * 0.28;
+      const p = Math.min(1, this.deathTimer / fallDur);
+      const easeIn = p * p;
+      this.root.rotation.x = -easeIn * (Math.PI * 0.49);
+      this.root.position.y = -easeIn * (this.config.height * 0.04);
+
+      if (p >= 1 && !this.deathCrashed) {
+        this.deathCrashed = true;
+        // Impact point behind the titan's feet where its colossal torso slams the earth
+        const crashPos = this.root.position
+          .clone()
+          .add(new THREE.Vector3(0, 0.5, this.config.height * 0.45));
+        context.onTitanGroundCrash?.(crashPos, this.mass, this.root.position.z);
+      }
+
+      if (this.deathTimer > fallDur + 2.4) {
         this.shouldRemove = true;
       }
       return;
+    }
+
+    // Wall Titan ambient rising heat steam from its colossal shoulders
+    if (this.type === 'wall') {
+      this.steamTimer -= dt;
+      if (this.steamTimer <= 0) {
+        this.steamTimer = 0.22 + Math.random() * 0.2;
+        const shoulderPos = new THREE.Vector3();
+        (Math.random() < 0.5 ? this.rig.anchors.leftShoulder : this.rig.anchors.rightShoulder)
+          .getWorldPosition(shoulderPos);
+        context.onAmbientSteam?.(shoulderPos);
+      }
     }
 
     // Weak point timer & hit scale-up feedback
@@ -229,7 +325,12 @@ export class Titan {
       this._animateStagger(dt);
       if (this.staggerTimer <= 0) {
         this.state = 'move';
-        this.rig.updateHealthBar(this.hp / this.maxHp, false, this.config.name);
+        this.rig.updateHealthBar(
+          this.hp / this.maxHp,
+          false,
+          this.config.name,
+          this.ghostHp / this.maxHp
+        );
       }
       return;
     }
@@ -237,20 +338,21 @@ export class Titan {
     // Pick horizontal target (Attack Titan tracks player/soldiers on wall; Wall Titan aims for gate x=0)
     if (this.config.targetType === 'squad') {
       this.targetX = lerp(this.targetX, context.playerX, dt * 0.55);
-      this.targetX = Math.max(-WORLD.WALL_WALK_X_LIMIT + 4, Math.min(WORLD.WALL_WALK_X_LIMIT - 4, this.targetX));
+      this.targetX = Math.max(
+        -WORLD.WALL_WALK_X_LIMIT + 4,
+        Math.min(WORLD.WALL_WALK_X_LIMIT - 4, this.targetX)
+      );
     } else if (this.config.targetType === 'gate') {
       this.targetX = 0;
     }
 
     const dx = this.targetX - this.root.position.x;
-    const dz = this.stopZ - this.root.position.z;
-    const distToStop = Math.abs(this.root.position.z - this.stopZ);
 
     // Smoothly turn toward target (local +Z is forward; Math.PI faces -Z toward the wall)
     const forwardDist = Math.max(4, this.root.position.z - 2);
     const offsetAngle = Math.atan2(dx, forwardDist);
     const targetYaw = Math.PI - offsetAngle;
-    this.root.rotation.y = lerp(this.root.rotation.y, targetYaw, dt * 4.5);
+    this.root.rotation.y = lerp(this.root.rotation.y, targetYaw, dt * (4.8 / Math.sqrt(this.mass)));
 
     if (this.state === 'move') {
       if (this.root.position.z > this.stopZ + 0.5) {
@@ -282,20 +384,33 @@ export class Titan {
     } else if (this.state === 'recover') {
       this.stateTimer += dt;
       this._animateAttackRecover(dt);
-      if (this.stateTimer >= 0.65) {
+      if (this.stateTimer >= 0.68) {
         this.state = 'move';
         this.attackCooldown = this.config.attackCooldown * (0.85 + Math.random() * 0.3);
       }
     }
+
+    // Apply subtle localized bullet flinch on top of current animation pose
+    const j = this.rig.joints;
+    j.head.rotation.x -= this.flinchHead;
+    j.spine.rotation.x -= this.flinchTorso;
+    j.spine.rotation.y += this.flinchSide;
   }
 
   _executeAttack(context) {
     if (this.type === 'wall') {
       // Slam the Main Gate
-      context.onGateSlam(this.config.damage, new THREE.Vector3(this.root.position.x * 0.4, 6, WORLD.WALL_DEPTH / 2 + 1));
+      context.onGateSlam(
+        this.config.damage,
+        new THREE.Vector3(this.root.position.x * 0.4, WORLD.GATE_HEIGHT * 0.5, WORLD.WALL_DEPTH / 2 + 1)
+      );
     } else if (this.type === 'attack') {
       // Swipe across the wall parapet at soldiers
-      context.onSquadHit(this.config.damage, new THREE.Vector3(this.root.position.x, WORLD.WALL_HEIGHT + 1, 1.5), 'Attack Titan swipe!');
+      context.onSquadHit(
+        this.config.damage,
+        new THREE.Vector3(this.root.position.x, WORLD.WALL_HEIGHT + 1.2, 1.5),
+        'Attack Titan swipe!'
+      );
     } else if (this.type === 'rock') {
       // Hurl boulder from right hand toward wall soldiers
       const startPos = new THREE.Vector3();
@@ -313,47 +428,53 @@ export class Titan {
   }
 
   _animateWalk(dt, context) {
-    const strideRate = this.type === 'attack' ? 5.6 : this.type === 'wall' ? 2.4 : 3.6;
+    // Slower stride cadence for colossal giants sells massive inertia & weight
+    const strideRate = this.type === 'attack' ? 4.6 : this.type === 'wall' ? 1.85 : 3.0;
     const prevSin = Math.sin(this.animTime);
     this.animTime += dt * strideRate;
     const curSin = Math.sin(this.animTime);
 
-    // Subtle ground shake on Wall Titan footsteps
-    if (this.type === 'wall' && ((prevSin < 0 && curSin >= 0) || (prevSin > 0 && curSin <= 0))) {
-      context.addCameraShake(0.22);
+    // Detect heavy foot plant at each zero-crossing of the stride cycle
+    if ((prevSin < 0 && curSin >= 0) || (prevSin > 0 && curSin <= 0)) {
+      const footAnchor = curSin >= 0 ? this.rig.anchors.leftFoot : this.rig.anchors.rightFoot;
+      const footPos = new THREE.Vector3();
+      footAnchor.getWorldPosition(footPos);
+      this.stompDrop = this.config.height * 0.032; // heavy downward hip settle on impact
+      context.onTitanFootstep?.(footPos, this.mass, this.root.position.z);
     }
 
-    const swing = curSin * (this.type === 'attack' ? 0.72 : 0.48);
+    const swing = curSin * (this.type === 'attack' ? 0.72 : 0.46);
     const j = this.rig.joints;
 
     j.leftLeg.hip.rotation.x = lerp(j.leftLeg.hip.rotation.x, swing, dt * 10);
     j.rightLeg.hip.rotation.x = lerp(j.rightLeg.hip.rotation.x, -swing, dt * 10);
-    j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, Math.max(0, -swing * 0.8), dt * 10);
-    j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, Math.max(0, swing * 0.8), dt * 10);
+    j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, Math.max(0, -swing * 0.85), dt * 10);
+    j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, Math.max(0, swing * 0.85), dt * 10);
 
-    j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -swing * 0.75, dt * 8);
-    j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, swing * 0.75, dt * 8);
-    j.leftArm.elbow.rotation.x = lerp(j.leftArm.elbow.rotation.x, -0.35, dt * 8);
-    j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.35, dt * 8);
+    j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -swing * 0.72, dt * 7);
+    j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, swing * 0.72, dt * 7);
+    j.leftArm.elbow.rotation.x = lerp(j.leftArm.elbow.rotation.x, -0.38, dt * 7);
+    j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.38, dt * 7);
 
-    const forwardLean = this.type === 'attack' ? 0.22 : 0.08;
+    const forwardLean = this.type === 'attack' ? 0.24 : 0.1;
     j.spine.rotation.x = lerp(j.spine.rotation.x, forwardLean, dt * 6);
-    j.spine.rotation.z = lerp(j.spine.rotation.z, Math.cos(this.animTime) * 0.06, dt * 8);
-    j.hips.position.y = lerp(
-      j.hips.position.y,
-      this.rig.hipBaseY + Math.abs(curSin) * (this.config.height * 0.025),
-      dt * 12
-    );
+    j.spine.rotation.z = lerp(j.spine.rotation.z, Math.cos(this.animTime) * (this.type === 'wall' ? 0.09 : 0.06), dt * 7);
+    j.head.rotation.x = lerp(j.head.rotation.x, 0.05, dt * 8);
+
+    // Weighted hip bob minus downward stomp settle
+    const bob = Math.abs(curSin) * (this.config.height * 0.022) - this.stompDrop;
+    j.hips.position.y = lerp(j.hips.position.y, this.rig.hipBaseY + bob, dt * 12);
   }
 
   _animateIdle(dt) {
-    this.animTime += dt * 2.4;
+    this.animTime += dt * 2.1;
     const j = this.rig.joints;
     j.leftLeg.hip.rotation.x = lerp(j.leftLeg.hip.rotation.x, 0, dt * 6);
     j.rightLeg.hip.rotation.x = lerp(j.rightLeg.hip.rotation.x, 0, dt * 6);
     j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, 0.08, dt * 6);
     j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 0.08, dt * 6);
     j.spine.rotation.x = lerp(j.spine.rotation.x, 0.06 + Math.sin(this.animTime) * 0.03, dt * 5);
+    j.head.rotation.x = lerp(j.head.rotation.x, 0, dt * 8);
     j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.2, dt * 5);
     j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.2, dt * 5);
     j.hips.position.y = lerp(j.hips.position.y, this.rig.hipBaseY, dt * 8);
@@ -361,65 +482,60 @@ export class Titan {
 
   _animateAttackWindup(t, dt) {
     const j = this.rig.joints;
+    // Cubic ease-in anticipation for heavy telegraphing
+    const ease = t * t;
     if (this.type === 'wall') {
-      // Raise both colossal arms high overhead to slam the gate
-      j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -2.75 * t, dt * 8);
-      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -2.75 * t, dt * 8);
-      j.spine.rotation.x = lerp(j.spine.rotation.x, -0.25 * t, dt * 6);
+      j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -2.85 * ease, dt * 8);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -2.85 * ease, dt * 8);
+      j.spine.rotation.x = lerp(j.spine.rotation.x, -0.3 * ease, dt * 6);
     } else if (this.type === 'attack') {
-      // Pull right arm wide and lean forward for a fast parapet swipe
-      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -1.65, dt * 10);
-      j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.75, dt * 10);
-      j.spine.rotation.y = lerp(j.spine.rotation.y, -0.45, dt * 8);
-      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.28, dt * 8);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -1.75, dt * 10);
+      j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.8, dt * 10);
+      j.spine.rotation.y = lerp(j.spine.rotation.y, -0.5, dt * 8);
+      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.3, dt * 8);
     } else if (this.type === 'rock') {
-      // Wind long right arm far back to hurl boulder
-      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -2.5, dt * 8);
-      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.65, dt * 8);
-      j.spine.rotation.y = lerp(j.spine.rotation.y, -0.55, dt * 7);
-      j.spine.rotation.x = lerp(j.spine.rotation.x, -0.18, dt * 7);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -2.6, dt * 8);
+      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.7, dt * 8);
+      j.spine.rotation.y = lerp(j.spine.rotation.y, -0.6, dt * 7);
+      j.spine.rotation.x = lerp(j.spine.rotation.x, -0.22, dt * 7);
     }
   }
 
   _animateAttackRecover(dt) {
     const j = this.rig.joints;
     if (this.type === 'wall') {
-      // Slam downward onto gate
-      j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.35, dt * 16);
-      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.35, dt * 16);
-      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.42, dt * 14);
+      j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.35, dt * 18);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.35, dt * 18);
+      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.45, dt * 16);
     } else if (this.type === 'attack') {
-      // Follow-through swipe across wall
-      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -1.0, dt * 14);
-      j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, 0.65, dt * 14);
-      j.spine.rotation.y = lerp(j.spine.rotation.y, 0.5, dt * 14);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -1.0, dt * 16);
+      j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, 0.68, dt * 16);
+      j.spine.rotation.y = lerp(j.spine.rotation.y, 0.55, dt * 16);
     } else if (this.type === 'rock') {
-      // Follow-through throw forward
-      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.35, dt * 16);
-      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, 0.0, dt * 14);
-      j.spine.rotation.y = lerp(j.spine.rotation.y, 0.4, dt * 14);
-      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.25, dt * 12);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.35, dt * 18);
+      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, 0.0, dt * 16);
+      j.spine.rotation.y = lerp(j.spine.rotation.y, 0.45, dt * 16);
+      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.28, dt * 14);
     }
   }
 
   _animateStagger(dt) {
     const j = this.rig.joints;
-    const wobble = Math.sin(performance.now() * 0.012) * 0.14;
-    // Knees buckle, torso recoils backward, arms drop & flail
-    j.hips.position.y = lerp(j.hips.position.y, this.rig.hipBaseY * 0.82, dt * 8);
-    j.leftLeg.hip.rotation.x = lerp(j.leftLeg.hip.rotation.x, -0.45, dt * 8);
-    j.rightLeg.hip.rotation.x = lerp(j.rightLeg.hip.rotation.x, -0.45, dt * 8);
-    j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, 0.85, dt * 8);
-    j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 0.85, dt * 8);
+    const wobble = Math.sin(performance.now() * 0.012) * 0.16;
+    j.hips.position.y = lerp(j.hips.position.y, this.rig.hipBaseY * 0.8, dt * 8);
+    j.leftLeg.hip.rotation.x = lerp(j.leftLeg.hip.rotation.x, -0.48, dt * 8);
+    j.rightLeg.hip.rotation.x = lerp(j.rightLeg.hip.rotation.x, -0.48, dt * 8);
+    j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, 0.9, dt * 8);
+    j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 0.9, dt * 8);
 
-    j.spine.rotation.x = lerp(j.spine.rotation.x, -0.32, dt * 7);
+    j.spine.rotation.x = lerp(j.spine.rotation.x, -0.35, dt * 7);
     j.spine.rotation.z = lerp(j.spine.rotation.z, wobble, dt * 9);
-    j.head.rotation.x = lerp(j.head.rotation.x, -0.45, dt * 8);
+    j.head.rotation.x = lerp(j.head.rotation.x, -0.48, dt * 8);
 
     j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.4 + wobble, dt * 7);
     j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.4 - wobble, dt * 7);
-    j.leftArm.shoulder.rotation.z = lerp(j.leftArm.shoulder.rotation.z, 0.45, dt * 7);
-    j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.45, dt * 7);
+    j.leftArm.shoulder.rotation.z = lerp(j.leftArm.shoulder.rotation.z, 0.48, dt * 7);
+    j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.48, dt * 7);
   }
 
   dispose() {

@@ -29,6 +29,7 @@ export class PlayerController {
     this.bloom = 0; // 0..1 dynamic spread from continuous fire
     this.recoilPitch = 0;
     this.recoilYaw = 0;
+    this.fovKick = 0;
 
     this.keys = new Set();
     this.raycaster = new THREE.Raycaster();
@@ -126,11 +127,16 @@ export class PlayerController {
     this.bloom = 0;
     this.recoilPitch = 0;
     this.recoilYaw = 0;
+    this.fovKick = 0;
     this.cameraShake = 0;
   }
 
   addCameraShake(amount) {
-    this.cameraShake = Math.min(1.1, this.cameraShake + amount);
+    this.cameraShake = Math.min(1.35, this.cameraShake + amount);
+  }
+
+  addFovKick(deg) {
+    this.fovKick = Math.min(6.5, this.fovKick + deg);
   }
 
   startReload(stats, onReloadStart) {
@@ -154,8 +160,8 @@ export class PlayerController {
 
   getAimRay() {
     // Apply subtle realistic full-auto spread cone (tighter while ADS/zooming)
-    const baseSpread = this.isZooming ? 0.0025 : 0.007;
-    const bloomSpread = this.bloom * (this.isZooming ? 0.011 : 0.026);
+    const baseSpread = this.activeZoom ? 0.0022 : 0.0065;
+    const bloomSpread = this.bloom * (this.activeZoom ? 0.01 : 0.024);
     const totalSpread = baseSpread + bloomSpread;
 
     const angle = Math.random() * Math.PI * 2;
@@ -222,10 +228,11 @@ export class PlayerController {
       this.rig.root.position.y = WORLD.WALL_HEIGHT;
     }
 
-    // Smoothly recover recoil & bloom between shots
-    this.bloom = Math.max(0, this.bloom - dt * 2.4);
-    this.recoilPitch += (0 - this.recoilPitch) * Math.min(1, dt * 11);
-    this.recoilYaw += (0 - this.recoilYaw) * Math.min(1, dt * 11);
+    // Smoothly recover recoil, bloom, & FOV punch between shots
+    this.bloom = Math.max(0, this.bloom - dt * 2.5);
+    this.recoilPitch += (0 - this.recoilPitch) * Math.min(1, dt * 12);
+    this.recoilYaw += (0 - this.recoilYaw) * Math.min(1, dt * 12);
+    this.fovKick += (0 - this.fovKick) * Math.min(1, dt * 14);
 
     // Reloading
     if (this.isReloading) {
@@ -247,12 +254,13 @@ export class PlayerController {
         this.fireCooldown = stats.fireInterval;
         this.rig.triggerRecoil();
 
-        // Crisp assault rifle recoil kick (controlled when zooming)
-        const kickScale = zooming ? 0.5 : 1.0;
-        this.recoilPitch = Math.min(0.065, this.recoilPitch + 0.011 * kickScale);
-        this.recoilYaw += (Math.random() - 0.5) * 0.008 * kickScale;
+        // Tactile punchy assault rifle recoil + snappy FOV kick
+        const kickScale = zooming ? 0.52 : 1.0;
+        this.recoilPitch = Math.min(0.075, this.recoilPitch + 0.013 * kickScale);
+        this.recoilYaw += (Math.random() - 0.5) * 0.009 * kickScale;
         this.bloom = Math.min(1.0, this.bloom + (zooming ? 0.1 : 0.16));
-        this.addCameraShake(zooming ? 0.03 : 0.055);
+        this.addCameraShake(zooming ? 0.12 : 0.18);
+        this.addFovKick(zooming ? 0.65 : 1.25);
 
         onFire?.();
         if (this.ammo === 0) {
@@ -270,9 +278,9 @@ export class PlayerController {
     this.rig.root.rotation.y = effectiveYaw;
     this.rig.updateAnim(dt, moveSpeed, effectivePitch);
 
-    // Third-person over-the-shoulder camera
-    const targetFov = zooming ? 34 : 60;
-    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 12);
+    // Third-person over-the-shoulder camera with FOV kickback
+    const targetFov = (zooming ? 35 : 62) + this.fovKick;
+    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 16);
     this.camera.updateProjectionMatrix();
 
     const pos = this.rig.root.position;
@@ -295,15 +303,22 @@ export class PlayerController {
     // Keep camera above wall parapet floor
     camPos.y = Math.max(WORLD.WALL_HEIGHT + 0.9, camPos.y);
 
+    // Trauma-squared organic camera shake (tight on shots, seismic on Titan stomps/slams)
+    let shakeRoll = 0;
     if (this.cameraShake > 0) {
-      this.cameraShake = Math.max(0, this.cameraShake - dt * 2.8);
-      const s = this.cameraShake * 0.22;
-      camPos.x += (Math.random() - 0.5) * s;
-      camPos.y += (Math.random() - 0.5) * s;
+      this.cameraShake = Math.max(0, this.cameraShake - dt * 2.35);
+      const shakePower = this.cameraShake * this.cameraShake;
+      const t = performance.now() * 0.048;
+      camPos.x += Math.sin(t * 1.7) * shakePower * 0.45;
+      camPos.y += Math.cos(t * 2.3) * shakePower * 0.42;
+      shakeRoll = Math.sin(t * 1.3) * shakePower * 0.032;
     }
 
     this.camera.position.copy(camPos);
     const lookTarget = camPos.clone().addScaledVector(lookDir, 60);
     this.camera.lookAt(lookTarget);
+    if (shakeRoll !== 0) {
+      this.camera.rotateZ(shakeRoll);
+    }
   }
 }

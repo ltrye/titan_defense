@@ -18,25 +18,25 @@ export function createSceneContext(canvas) {
   renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xc89a72);
-  scene.fog = new THREE.FogExp2(0xc4956e, 0.0048);
+  scene.background = new THREE.Color(0xc4926a);
+  scene.fog = new THREE.FogExp2(0xc4926a, 0.0044);
 
   const camera = new THREE.PerspectiveCamera(
-    60,
+    62,
     window.innerWidth / window.innerHeight,
     0.2,
-    460
+    560
   );
 
   // Sky Dome gradient shader for dramatic golden-hour siege atmosphere
-  const skyGeo = new THREE.SphereGeometry(380, 24, 16);
+  const skyGeo = new THREE.SphereGeometry(460, 24, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x283856) },
-      midColor: { value: new THREE.Color(0x8e6b63) },
-      bottomColor: { value: new THREE.Color(0xdca06b) },
+      topColor: { value: new THREE.Color(0x1f2d47) },
+      midColor: { value: new THREE.Color(0x8a6158) },
+      bottomColor: { value: new THREE.Color(0xde9e66) },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -62,19 +62,19 @@ export function createSceneContext(canvas) {
   scene.add(new THREE.Mesh(skyGeo, skyMat));
 
   // Hemisphere ambient light
-  const hemiLight = new THREE.HemisphereLight(0xffdfc2, 0x4b433b, 0.85);
+  const hemiLight = new THREE.HemisphereLight(0xffdfc2, 0x453d36, 0.82);
   scene.add(hemiLight);
 
-  // Sun directional light casting crisp shadows across the wall & titans
-  const sunLight = new THREE.DirectionalLight(0xffe1b8, 1.9);
-  sunLight.position.set(70, 95, 55);
+  // Sun directional light casting crisp dramatic shadows across the 22.4m wall & 55m titans
+  const sunLight = new THREE.DirectionalLight(0xffdfb2, 2.05);
+  sunLight.position.set(85, 130, 70);
   sunLight.castShadow = true;
   const shadowSize = isMobile ? 1024 : 2048;
   sunLight.shadow.mapSize.width = shadowSize;
   sunLight.shadow.mapSize.height = shadowSize;
   sunLight.shadow.camera.near = 15;
-  sunLight.shadow.camera.far = 280;
-  const d = 95;
+  sunLight.shadow.camera.far = 360;
+  const d = 135;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;

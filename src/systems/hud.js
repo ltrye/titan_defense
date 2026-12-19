@@ -5,6 +5,7 @@ export class HudController {
     this.el = {
       hud: document.getElementById('hud'),
       damageFlash: document.getElementById('damage-flash'),
+      impactFlash: document.getElementById('impact-flash'),
       squadHpText: document.getElementById('squad-hp-text'),
       squadHpFill: document.getElementById('squad-hp-fill'),
       squadCountText: document.getElementById('squad-count-text'),
@@ -40,6 +41,17 @@ export class HudController {
     this.alertTimeout = null;
     this.hitmarkerTimeout = null;
     this.flashTimeout = null;
+    this.impactTimeout = null;
+  }
+
+  vibrate(pattern) {
+    if (navigator.vibrate) {
+      try {
+        navigator.vibrate(pattern);
+      } catch {
+        // ignore unsupported browsers
+      }
+    }
   }
 
   showScreen(mode) {
@@ -48,6 +60,11 @@ export class HudController {
     this.el.upgradeOverlay.classList.toggle('hidden', mode !== 'upgrade');
     this.el.gameoverOverlay.classList.toggle('hidden', mode !== 'gameover');
     this.el.hud.classList.toggle('hidden', mode === 'title');
+  }
+
+  setReticleState(state) {
+    this.el.crosshair.classList.toggle('on-titan', state === 'titan');
+    this.el.crosshair.classList.toggle('on-weakpoint', state === 'weakpoint');
   }
 
   updateStats(state, player, titansRemaining) {
@@ -78,25 +95,36 @@ export class HudController {
 
     const zoomed = player.activeZoom ?? player.isZooming;
     this.el.crosshair.classList.toggle('zoomed', zoomed);
-    const bloomPx = Math.round((player.bloom || 0) * (zoomed ? 6 : 14));
+    const bloomPx = Math.round((player.bloom || 0) * (zoomed ? 6 : 15));
     this.el.crosshair.style.setProperty('--bloom', `${bloomPx}px`);
   }
 
-  showHitmarker(isCrit) {
+  showHitmarker(tier = 'body') {
     const hm = this.el.hitmarker;
-    hm.classList.remove('active', 'crit');
+    hm.classList.remove('active', 'crit', 'shatter');
     void hm.offsetWidth; // reflow
     hm.classList.add('active');
-    if (isCrit) hm.classList.add('crit');
+    if (tier === 'crit' || tier === true) hm.classList.add('crit');
+    if (tier === 'shatter') hm.classList.add('shatter');
     clearTimeout(this.hitmarkerTimeout);
+    const dur = tier === 'shatter' ? 300 : tier === 'crit' || tier === true ? 170 : 105;
     this.hitmarkerTimeout = setTimeout(() => {
-      hm.classList.remove('active', 'crit');
-    }, isCrit ? 240 : 120);
+      hm.classList.remove('active', 'crit', 'shatter');
+    }, dur);
+  }
+
+  flashImpact() {
+    const el = this.el.impactFlash;
+    if (!el) return;
+    el.classList.add('active');
+    clearTimeout(this.impactTimeout);
+    this.impactTimeout = setTimeout(() => el.classList.remove('active'), 110);
   }
 
   flashDamage() {
     const el = this.el.damageFlash;
     el.classList.add('active');
+    this.vibrate([35, 25, 45]);
     clearTimeout(this.flashTimeout);
     this.flashTimeout = setTimeout(() => el.classList.remove('active'), 260);
   }

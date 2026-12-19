@@ -2,8 +2,9 @@ export const TITAN_TYPES = {
   attack: {
     id: 'attack',
     name: 'Attack Titan',
-    // Medium size, fast, prioritizes killing humans on the wall
-    height: 24.5,
+    // Medium size (1.4x scaled -> 34.3m), fast, prioritizes killing humans on the 22.4m wall
+    height: 34.3,
+    mass: 1.4,
     build: {
       torsoWidth: 1.0,
       torsoDepth: 0.9,
@@ -19,15 +20,15 @@ export const TITAN_TYPES = {
       eyes: 0xffe066,
     },
     maxHp: 620,
-    speed: 11.2,
-    attackRange: 10.5, // stops right in front of wall to swipe parapet
+    speed: 12.6,
+    attackRange: 14.5, // stops right in front of wall to swipe parapet
     attackCooldown: 2.3,
     attackWindup: 0.72,
     damage: 95,
     targetType: 'squad',
     staggerDuration: 2.8,
     weakPointHp: 70,
-    weakPointRadius: 1.45,
+    weakPointRadius: 2.05,
     weakPointWeights: {
       head: 40,
       leftShoulder: 25,
@@ -41,8 +42,9 @@ export const TITAN_TYPES = {
   wall: {
     id: 'wall',
     name: 'Wall Titan',
-    // Super big colossus that slams the main gate with huge hands
-    height: 39.0,
+    // Super big colossus (1.4x scaled -> 54.6m) towering over the 22.4m wall to slam the Main Gate
+    height: 54.6,
+    mass: 2.8,
     build: {
       torsoWidth: 1.38,
       torsoDepth: 1.25,
@@ -58,15 +60,15 @@ export const TITAN_TYPES = {
       eyes: 0xff9f1c,
     },
     maxHp: 1450,
-    speed: 5.2,
-    attackRange: 14.5,
+    speed: 6.0,
+    attackRange: 20.0,
     attackCooldown: 3.8,
-    attackWindup: 1.25,
+    attackWindup: 1.3,
     damage: 240,
     targetType: 'gate',
     staggerDuration: 4.0, // bigger titan -> longer stagger
     weakPointHp: 100,
-    weakPointRadius: 2.05,
+    weakPointRadius: 2.85,
     weakPointWeights: {
       leftFoot: 28,
       rightFoot: 28,
@@ -79,8 +81,9 @@ export const TITAN_TYPES = {
   rock: {
     id: 'rock',
     name: 'Rock Titan',
-    // Smallest titan (still ~18m with long arms that can reach the 16m wall)
-    height: 18.2,
+    // Smallest titan (1.4x scaled -> 25.5m, with long arms reaching over the 22.4m wall)
+    height: 25.5,
+    mass: 1.0,
     build: {
       torsoWidth: 1.12,
       torsoDepth: 1.08,
@@ -96,16 +99,16 @@ export const TITAN_TYPES = {
       eyes: 0xff5a36,
     },
     maxHp: 480,
-    speed: 6.8,
-    attackRange: 58.0, // stops at range to throw boulders
-    minThrowRange: 38.0,
+    speed: 7.6,
+    attackRange: 72.0, // stops at range to throw boulders
+    minThrowRange: 48.0,
     attackCooldown: 4.2,
-    attackWindup: 1.15,
+    attackWindup: 1.18,
     damage: 115,
     targetType: 'squad_ranged',
     staggerDuration: 2.2,
     weakPointHp: 55,
-    weakPointRadius: 1.3,
+    weakPointRadius: 1.82,
     weakPointWeights: {
       rightHand: 34,
       leftHand: 24,

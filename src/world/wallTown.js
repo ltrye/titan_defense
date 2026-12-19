@@ -150,6 +150,25 @@ export function createWallTown(scene) {
     group.add(sideWall);
   });
 
+  // Horizontal masonry courses along outer wall face for dramatic vertical scale
+  [H * 0.25, H * 0.5, H * 0.75].forEach((cy) => {
+    const course = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 0.5, D + 0.35), wallTrimMat);
+    course.position.set(0, cy, 0);
+    group.add(course);
+  });
+
+  // Crimson Garrison banners hanging down the towering outer wall (scale reference cues)
+  const bannerMat = new THREE.MeshStandardMaterial({
+    color: 0x8f1d1b,
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+  });
+  [-24, -12, 12, 24].forEach((bx) => {
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 7.2), bannerMat);
+    banner.position.set(bx, H - 5.2, D / 2 + 0.14);
+    group.add(banner);
+  });
+
   // 3. The Main Gate (destructible centerpiece)
   const gateGroup = new THREE.Group();
   gateGroup.position.set(0, 0, D / 2 - 0.9);
@@ -167,10 +186,10 @@ export function createWallTown(scene) {
   rightDoor.receiveShadow = true;
   gateGroup.add(rightDoor);
 
-  // Heavy iron cross-bands on the gate
-  [2.2, 5.8, 9.2].forEach((by) => {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(GW - 0.4, 0.55, 1.32), gateIronMat);
-    band.position.set(0, by, 0);
+  // Heavy iron cross-bands on the gate (scaled with GH)
+  [0.18, 0.42, 0.66, 0.88].forEach((frac) => {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(GW - 0.4, 0.65, 1.35), gateIronMat);
+    band.position.set(0, GH * frac, 0);
     gateGroup.add(band);
   });
 
@@ -178,8 +197,8 @@ export function createWallTown(scene) {
   const crackMat = new THREE.MeshBasicMaterial({ color: 0x1a0e0a });
   const cracks = [];
   for (let i = 0; i < 6; i++) {
-    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.8 + (i % 3) * 1.1, 1.4), crackMat);
-    crack.position.set(-3.8 + i * 1.5, 3 + (i % 3) * 2.5, 0.05);
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.6 + (i % 3) * 1.4, 1.45), crackMat);
+    crack.position.set(-4.5 + i * 1.8, GH * (0.22 + (i % 3) * 0.24), 0.05);
     crack.rotation.z = (i % 2 === 0 ? 1 : -1) * (0.25 + (i % 3) * 0.18);
     crack.visible = false;
     gateGroup.add(crack);

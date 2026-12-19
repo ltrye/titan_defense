@@ -4,7 +4,7 @@ export class ProjectileManager {
   constructor(scene) {
     this.scene = scene;
     this.boulders = [];
-    this.boulderGeo = new THREE.DodecahedronGeometry(2.05, 0);
+    this.boulderGeo = new THREE.DodecahedronGeometry(2.85, 1);
     this.boulderMat = new THREE.MeshStandardMaterial({
       color: 0x625a52,
       roughness: 0.92,

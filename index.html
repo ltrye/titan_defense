@@ -13,8 +13,9 @@
     <div id="game-root">
       <canvas id="game-canvas"></canvas>
 
-      <!-- Damage Vignette -->
+      <!-- Damage & Shatter Vignettes -->
       <div id="damage-flash" class="damage-flash"></div>
+      <div id="impact-flash" class="impact-flash"></div>
 
       <!-- In-Game HUD -->
       <div id="hud" class="hud hidden">
@@ -57,14 +58,19 @@
         <!-- Dynamic Alerts (Weak Point, Boss, Gate Under Attack) -->
         <div id="alert-banner" class="alert-banner hidden"></div>
 
-        <!-- Crosshair & Hitmarkers -->
+        <!-- Crosshair & 4-Diagonal Hitmarkers -->
         <div id="crosshair" class="crosshair">
           <span class="ch-line ch-top"></span>
           <span class="ch-line ch-bottom"></span>
           <span class="ch-line ch-left"></span>
           <span class="ch-line ch-right"></span>
           <span class="ch-dot"></span>
-          <div id="hitmarker" class="hitmarker"></div>
+          <div id="hitmarker" class="hitmarker">
+            <span class="hm-tick hm-tl"></span>
+            <span class="hm-tick hm-tr"></span>
+            <span class="hm-tick hm-bl"></span>
+            <span class="hm-tick hm-br"></span>
+          </div>
         </div>
 
         <!-- Floating Damage Numbers Layer -->

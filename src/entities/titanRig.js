@@ -321,7 +321,7 @@ export function createTitanRig(titanId, config) {
       roughness: 0.94,
       flatShading: true,
     });
-    heldBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(2.25, 1), boulderMat);
+    heldBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(2.9, 1), boulderMat);
     heldBoulder.position.set(0, -1.7 * s, 0.9 * s);
     heldBoulder.castShadow = true;
     heldBoulder.visible = false;
@@ -453,16 +453,21 @@ export function createTitanRig(titanId, config) {
   hpSprite.renderOrder = 10;
   root.add(hpSprite);
 
-  function updateHealthBar(ratio, isStaggered, name) {
+  function updateHealthBar(ratio, isStaggered, name, ghostRatio = ratio) {
     hpCtx.clearRect(0, 0, 256, 48);
-    hpCtx.font = 'bold 16px sans-serif';
+    hpCtx.font = 'bold 17px sans-serif';
     hpCtx.textAlign = 'center';
     hpCtx.fillStyle = isStaggered ? '#ffd447' : '#f4eee6';
     hpCtx.fillText(isStaggered ? `${name.toUpperCase()} [STAGGERED]` : name.toUpperCase(), 128, 17);
-    hpCtx.fillStyle = 'rgba(15, 12, 10, 0.8)';
-    hpCtx.fillRect(14, 24, 228, 16);
+    hpCtx.fillStyle = 'rgba(15, 12, 10, 0.86)';
+    hpCtx.fillRect(14, 24, 228, 17);
+    // Delayed trailing chunk bar (shows big chunks of damage melting off)
+    const ghostW = Math.max(0, Math.round(222 * Math.max(ratio, ghostRatio)));
+    hpCtx.fillStyle = '#fff0b3';
+    hpCtx.fillRect(17, 27, ghostW, 11);
+    // Actual health bar
     hpCtx.fillStyle = isStaggered ? '#ffbe2e' : '#e03c2f';
-    hpCtx.fillRect(17, 27, Math.max(0, Math.round(222 * ratio)), 10);
+    hpCtx.fillRect(17, 27, Math.max(0, Math.round(222 * ratio)), 11);
     hpTex.needsUpdate = true;
   }
 
