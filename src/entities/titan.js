@@ -9,6 +9,12 @@ function lerp(a, b, t) {
   return a + (b - a) * Math.min(1, t);
 }
 
+function lerpAngle(a, b, t) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * Math.min(1, t);
+}
+
 export class Titan {
   constructor(scene, config, spawnPos, dayScale = 1.0) {
     this.id = nextTitanId++;
@@ -413,6 +419,31 @@ export class Titan {
     callbacks?.onTitanKilled?.(this);
   }
 
+  setGrabbed() {
+    this.state = 'grabbed';
+    this.clearWeakPoint();
+    if (this.rig.heldBoulder) this.rig.heldBoulder.visible = false;
+    this.root.rotation.x = 0;
+    this.root.rotation.z = 0;
+  }
+
+  launchThrown(velocity) {
+    this.state = 'thrown';
+    this.throwVel = velocity.clone();
+    this.throwAge = 0;
+  }
+
+  enterKnockedDown() {
+    this.state = 'knocked_down';
+    // Standup time depends on Titan size (base ~2s+, larger titans take longer to stand up)
+    this.standupDuration = Math.max(2.0, 1.0 + (this.config.height / 25.0) * 1.15);
+    this.standupTimer = this.standupDuration;
+    this.root.position.y = 0;
+    this.root.rotation.x = -Math.PI * 0.48;
+    this.root.rotation.z = 0;
+    this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+  }
+
   update(dt, camera, context) {
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt * 7);
@@ -427,7 +458,7 @@ export class Titan {
         this.ghostHp = Math.max(this.hp, this.ghostHp - this.maxHp * 0.55 * dt);
         this.rig.updateHealthBar(
           this.hp / this.maxHp,
-          this.state === 'stagger' || this.state === 'downed',
+          this.state === 'stagger' || this.state === 'downed' || this.state === 'knocked_down',
           this.config.name,
           this.ghostHp / this.maxHp
         );
@@ -449,12 +480,12 @@ export class Titan {
 
     if (!this.alive) {
       this.deathTimer += dt;
-      // Heavy accelerating gravitational collapse onto battlefield
       const fallDur = 1.05 + this.mass * 0.28;
       const p = Math.min(1, this.deathTimer / fallDur);
       const easeIn = p * p;
       this.root.rotation.x = -easeIn * (Math.PI * 0.49);
-      this.root.position.y = -easeIn * (this.config.height * 0.04);
+      this.root.rotation.z = lerp(this.root.rotation.z, 0, dt * 6);
+      this.root.position.y = Math.max(-this.config.height * 0.04, this.root.position.y - 38 * dt);
 
       if (p >= 1 && !this.deathCrashed) {
         this.deathCrashed = true;
@@ -466,6 +497,72 @@ export class Titan {
 
       if (this.deathTimer > fallDur + 2.4) {
         this.shouldRemove = true;
+      }
+      return;
+    }
+
+    // ── SKILL 1 STATES: GRABBED / THROWN / KNOCKED_DOWN ──
+    if (this.state === 'grabbed') {
+      const flail = Math.sin(performance.now() * 0.025) * 0.65;
+      const j = this.rig.joints;
+      j.leftArm.shoulder.rotation.x = -1.6 + flail;
+      j.rightArm.shoulder.rotation.x = -1.6 - flail;
+      j.leftLeg.hip.rotation.x = flail * 0.6;
+      j.rightLeg.hip.rotation.x = -flail * 0.6;
+      return;
+    }
+
+    if (this.state === 'thrown') {
+      this.throwAge += dt;
+      this.throwVel.y -= 54 * dt;
+      this.root.position.addScaledVector(this.throwVel, dt);
+      this.root.position.x = Math.max(-72, Math.min(72, this.root.position.x));
+      this.root.position.z = Math.max(12, Math.min(188, this.root.position.z));
+      this.root.rotation.x -= dt * 4.8;
+      this.root.rotation.z += dt * 2.6;
+
+      // Check mid-air collision against another alive enemy Titan
+      let hitOther = null;
+      if (this.throwAge > 0.08 && context.allTitans) {
+        for (const other of context.allTitans) {
+          if (other === this || !other.alive || other.state === 'grabbed') continue;
+          const distXZ = Math.hypot(
+            other.root.position.x - this.root.position.x,
+            other.root.position.z - this.root.position.z
+          );
+          if (distXZ < 18.5 && this.root.position.y < other.config.height * 0.95) {
+            hitOther = other;
+            break;
+          }
+        }
+      }
+
+      if (hitOther || this.root.position.y <= 0.15 || this.throwAge > 3.0) {
+        const impactPos = this.root.position.clone();
+        impactPos.y = Math.max(2, impactPos.y);
+        this.root.position.y = 0;
+        context.onThrownTitanImpact?.(this, hitOther, impactPos);
+      }
+      return;
+    }
+
+    if (this.state === 'knocked_down') {
+      this.standupTimer -= dt;
+      // Stay flat on ground, then smoothly rise up during the final 0.7s
+      if (this.standupTimer > 0.7) {
+        this.root.rotation.x = lerp(this.root.rotation.x, -Math.PI * 0.48, dt * 8);
+        this.root.rotation.z = lerp(this.root.rotation.z, 0, dt * 8);
+        this.root.position.y = lerp(this.root.position.y, 0, dt * 10);
+      } else {
+        const riseT = 1 - Math.max(0, this.standupTimer) / 0.7;
+        this.root.rotation.x = -(1 - riseT) * (Math.PI * 0.48);
+        this.root.rotation.z = 0;
+      }
+      if (this.standupTimer <= 0) {
+        this.root.rotation.x = 0;
+        this.root.rotation.z = 0;
+        this.state = 'move';
+        this.rig.updateHealthBar(this.hp / this.maxHp, false, this.config.name, this.ghostHp / this.maxHp);
       }
       return;
     }
@@ -537,30 +634,64 @@ export class Titan {
       return;
     }
 
-    // Pick horizontal target (Attack Titan tracks player/soldiers on wall; Wall Titan aims for gate x=0)
-    if (this.config.targetType === 'squad') {
+    // ── TARGETING: Attack Titan & Rock Titan target active Bone Titan during Titan Rage! ──
+    const targetBoneTitan =
+      Boolean(context.boneTitanPos) && (this.type === 'attack' || this.type === 'rock');
+
+    let targetX = this.targetX;
+    let targetZ = this.stopZ;
+
+    if (targetBoneTitan) {
+      targetX = context.boneTitanPos.x;
+      targetZ = context.boneTitanPos.z;
+    } else if (this.config.targetType === 'squad') {
       this.targetX = lerp(this.targetX, context.playerX, dt * 0.55);
       this.targetX = Math.max(
         -WORLD.WALL_WALK_X_LIMIT + 4,
         Math.min(WORLD.WALL_WALK_X_LIMIT - 4, this.targetX)
       );
+      targetX = this.targetX;
     } else if (this.config.targetType === 'gate') {
       this.targetX = 0;
+      targetX = 0;
     }
 
-    const dx = this.targetX - this.root.position.x;
+    const dx = targetX - this.root.position.x;
+    const dz = targetZ - this.root.position.z;
+    const distToTarget = Math.hypot(dx, dz);
 
-    // Smoothly turn toward target (local +Z is forward; Math.PI faces -Z toward the wall)
-    const forwardDist = Math.max(4, this.root.position.z - 2);
-    const offsetAngle = Math.atan2(dx, forwardDist);
-    const targetYaw = Math.PI - offsetAngle;
-    this.root.rotation.y = lerp(this.root.rotation.y, targetYaw, dt * (4.8 / Math.sqrt(this.mass)));
+    // Smoothly turn toward target (local +Z is forward)
+    let targetYaw;
+    if (targetBoneTitan) {
+      targetYaw = Math.atan2(dx, dz);
+    } else {
+      const forwardDist = Math.max(4, this.root.position.z - 2);
+      targetYaw = Math.PI - Math.atan2(dx, forwardDist);
+    }
+    this.root.rotation.y = lerpAngle(
+      this.root.rotation.y,
+      targetYaw,
+      dt * (5.0 / Math.sqrt(this.mass))
+    );
+
+    const inAttackRange = targetBoneTitan
+      ? this.type === 'attack'
+        ? distToTarget <= 22.5
+        : distToTarget <= this.config.attackRange
+      : this.root.position.z <= this.stopZ + 0.5;
 
     if (this.state === 'move') {
-      if (this.root.position.z > this.stopZ + 0.5) {
+      if (!inAttackRange) {
         const moveStep = this.config.speed * dt;
-        this.root.position.z -= moveStep;
-        this.root.position.x += Math.sign(dx) * Math.min(Math.abs(dx), moveStep * 0.65);
+        if (targetBoneTitan && distToTarget > 0.1) {
+          this.root.position.x += (dx / distToTarget) * moveStep;
+          this.root.position.z += (dz / distToTarget) * moveStep;
+        } else {
+          this.root.position.z -= moveStep;
+          this.root.position.x += Math.sign(dx) * Math.min(Math.abs(dx), moveStep * 0.65);
+        }
+        this.root.position.x = Math.max(-68, Math.min(68, this.root.position.x));
+        this.root.position.z = Math.max(12, Math.min(188, this.root.position.z));
         this._animateWalk(dt, context);
       } else {
         // In attack range
@@ -604,25 +735,49 @@ export class Titan {
         new THREE.Vector3(this.root.position.x * 0.4, WORLD.GATE_HEIGHT * 0.5, WORLD.WALL_DEPTH / 2 + 1)
       );
     } else if (this.type === 'attack') {
-      // Swipe across the wall parapet at soldiers
-      context.onSquadHit(
-        this.config.damage,
-        new THREE.Vector3(this.root.position.x, WORLD.WALL_HEIGHT + 1.2, 1.5),
-        'Attack Titan swipe!'
-      );
+      // Target Bone Titan if transformed and nearby; otherwise swipe wall soldiers
+      if (context.boneTitanPos) {
+        const dist = Math.hypot(
+          context.boneTitanPos.x - this.root.position.x,
+          context.boneTitanPos.z - this.root.position.z
+        );
+        if (dist <= 27) {
+          context.onBoneTitanHit?.(
+            'attack',
+            context.boneTitanPos.clone().add(new THREE.Vector3(0, 22, 0))
+          );
+        }
+        return;
+      }
+      if (this.root.position.z <= this.stopZ + 8) {
+        context.onSquadHit(
+          this.config.damage,
+          new THREE.Vector3(this.root.position.x, WORLD.WALL_HEIGHT + 1.2, 1.5),
+          'Attack Titan swipe!'
+        );
+      }
     } else if (this.type === 'rock') {
-      // Hurl boulder from right hand toward wall soldiers
+      // Hurl boulder from right hand toward Bone Titan (during Titan Rage) or wall soldiers
       const startPos = new THREE.Vector3();
       this.rig.anchors.rightHand.getWorldPosition(startPos);
       if (this.rig.heldBoulder) {
         this.rig.heldBoulder.visible = false;
       }
-      const targetPos = new THREE.Vector3(
-        context.playerX + (Math.random() - 0.5) * 14,
-        WORLD.WALL_HEIGHT + 1.2,
-        0.5
-      );
-      context.onThrowRock(startPos, targetPos, this.config.damage);
+      if (context.boneTitanPos) {
+        const targetPos = new THREE.Vector3(
+          context.boneTitanPos.x + (Math.random() - 0.5) * 6,
+          context.boneTitanHeight * 0.52,
+          context.boneTitanPos.z + (Math.random() - 0.5) * 6
+        );
+        context.onThrowRock(startPos, targetPos, this.config.damage, 'bone_titan');
+      } else {
+        const targetPos = new THREE.Vector3(
+          context.playerX + (Math.random() - 0.5) * 14,
+          WORLD.WALL_HEIGHT + 1.2,
+          0.5
+        );
+        context.onThrowRock(startPos, targetPos, this.config.damage, 'wall');
+      }
     }
   }
 

@@ -16,9 +16,9 @@ export class WaveManager {
     this.day = day;
     this.spawnQueue = [];
     this.spawnTimer = 0.8;
-    this.isBossDay = day % 6 === 0;
+    this.isBossDay = day % 5 === 0;
 
-    // Every 6th day: ONLY 1 Boss Titan spawns!
+    // Every 5th day: ONLY 1 Boss Titan spawns!
     if (this.isBossDay) {
       this.spawnQueue = ['iron_wall'];
       this.spawnTimer = 0.6;
@@ -65,7 +65,7 @@ export class WaveManager {
       const typeKey = this.spawnQueue.shift();
       const cfg = TITAN_TYPES[typeKey];
       const dayScale = cfg.isBoss
-        ? 1 + (Math.max(1, Math.floor(this.day / 6)) - 1) * 0.45
+        ? 1 + (Math.max(1, Math.floor(this.day / 5)) - 1) * 0.45
         : 1 + (this.day - 1) * 0.16;
 
       const spawnX = cfg.isBoss

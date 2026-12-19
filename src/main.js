@@ -78,6 +78,11 @@ class TitanDefenseGame {
           this._tryActivateTitanRage();
         }
       },
+      onThrowSkill: () => {
+        if (this.mode === 'playing') {
+          this._tryUseBoneThrowSkill();
+        }
+      },
     });
 
     this.state = createFreshRunState();
@@ -86,6 +91,12 @@ class TitanDefenseGame {
     this.hitstopTimer = 0;
     this.rageActive = false;
     this.rageTimeLeft = 0;
+
+    // Skill 1 (Grab & Throw) 1-second activation window state
+    this.grabSkillTimer = 0;
+    this.grabSkillTarget = null;
+    this.grabSkillCooldown = 0;
+    this.lastGrabPromptTitanId = null;
 
     this._bindUI();
     this._setupShowcaseScene();
@@ -145,6 +156,12 @@ class TitanDefenseGame {
       }
     });
 
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 2 && this.mode === 'playing' && this.rageActive) {
+        this._tryUseBoneThrowSkill();
+      }
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
         if (this.mode === 'playing') {
@@ -154,6 +171,8 @@ class TitanDefenseGame {
         }
       } else if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.mode === 'playing') {
         this._tryActivateTitanRage();
+      } else if (e.code === 'KeyF' && this.mode === 'playing' && this.rageActive) {
+        this._tryUseBoneThrowSkill();
       }
     });
   }
@@ -174,7 +193,7 @@ class TitanDefenseGame {
     this.squad.setSoldierCount(this.state.soldierCount);
     this.player.reset(this.state);
     const startBoss = new URLSearchParams(window.location.search).get('boss') === '1';
-    this._beginDay(startBoss ? 6 : 1);
+    this._beginDay(startBoss ? 5 : 1);
   }
 
   _beginDay(day) {
@@ -182,7 +201,7 @@ class TitanDefenseGame {
     this.waves.startDay(day);
     this.mode = 'playing';
     this.hud.showScreen('playing');
-    if (day % 6 !== 0) {
+    if (day % 5 !== 0) {
       this.hud.showAlert(`DAY ${day} — DEFEND THE WALL!`, 2600);
     }
     if (!this.touchControls.enabled) {
@@ -382,8 +401,19 @@ class TitanDefenseGame {
       this.hitstopTimer = Math.max(this.hitstopTimer, 0.07);
     }
 
-    // Accumulate Titan Rage on every Titan kill (while not already transformed)
-    if (!this.rageActive && this.state.rage < this.state.rageMax) {
+    if (this.rageActive) {
+      // Killing a Titan during Titan Rage prolongs remaining rage time!
+      const extend = TITAN_RAGE.RAGE_KILL_EXTEND;
+      this.rageTimeLeft = Math.min(this.state.rageDuration + extend, this.rageTimeLeft + extend);
+      this.hud.spawnFloatingDamage(
+        titan.getAimCenter(),
+        this.camera,
+        `+${extend.toFixed(1)}s RAGE!`,
+        true
+      );
+      this.hud.showAlert(`TITAN SLAIN! +${extend.toFixed(1)}s TITAN RAGE!`, 1800);
+    } else if (this.state.rage < this.state.rageMax) {
+      // Accumulate Titan Rage on every Titan kill (while not already transformed)
       const baseGain = TITAN_RAGE.RAGE_PER_KILL[titan.type] || 34;
       const gain = baseGain * this.state.rageGainMult;
       const wasReady = this.state.rage >= this.state.rageMax;
@@ -401,6 +431,10 @@ class TitanDefenseGame {
     this.state.rage = 0;
     this.rageActive = true;
     this.rageTimeLeft = this.state.rageDuration;
+    this.grabSkillTimer = 0;
+    this.grabSkillTarget = null;
+    this.grabSkillCooldown = 0;
+    this.lastGrabPromptTitanId = null;
 
     // Hide human leader on the wall & unleash the colossal Bone Titan onto the battlefield!
     this.player.rig.root.visible = false;
@@ -437,9 +471,268 @@ class TitanDefenseGame {
     }
     this.rageActive = false;
     this.rageTimeLeft = 0;
+    this.grabSkillTimer = 0;
+    this.grabSkillTarget = null;
+    this.grabSkillCooldown = 0;
+    this.lastGrabPromptTitanId = null;
+    this.hud.updateThrowSkillPrompt(false);
+    this.touchControls.setThrowSkillUi(false);
     this.boneTitan.deactivate();
     this.player.rig.root.visible = true;
     this.touchControls.setRageUi(this.state.rage >= this.state.rageMax, false);
+  }
+
+  _damageBoneTitan(sourceType, impactPos) {
+    if (!this.rageActive || this.mode !== 'playing') return;
+    const penalty =
+      sourceType === 'rock' ? TITAN_RAGE.HIT_PENALTY_ROCK : TITAN_RAGE.HIT_PENALTY_ATTACK;
+    this.rageTimeLeft = Math.max(0, this.rageTimeLeft - penalty);
+    audio.playHeavyImpact();
+    this.player.addCameraShake(0.6);
+    this.player.addFovKick(2.2);
+    this.hud.flashDamage();
+    this.particles.spawnDustCloud(impactPos, 2.0);
+    const label =
+      sourceType === 'rock'
+        ? `ROCK TITAN HIT! -${penalty.toFixed(1)}s RAGE!`
+        : `ATTACK TITAN HIT! -${penalty.toFixed(1)}s RAGE!`;
+    this.hud.showAlert(label, 1700);
+    this.hud.spawnFloatingDamage(impactPos, this.camera, `-${penalty.toFixed(1)}s RAGE`, true);
+
+    if (this.rageTimeLeft <= 0) {
+      this._endTitanRage(true);
+    }
+  }
+
+  _updateBoneThrowSkillWindow(dt) {
+    if (this.grabSkillCooldown > 0) {
+      this.grabSkillCooldown = Math.max(0, this.grabSkillCooldown - dt);
+    }
+
+    if (this.boneTitan.isBusyThrowing()) {
+      this.hud.updateThrowSkillPrompt(false);
+      this.touchControls.setThrowSkillUi(false);
+      return;
+    }
+
+    const bonePos = this.boneTitan.getPosition();
+    let nearestEligible = null;
+    let nearestDist = Infinity;
+
+    for (const titan of this.titans) {
+      if (!titan.alive || titan.state !== 'stagger') continue;
+      // Can ONLY grab & throw Titans with equal or smaller size than Bone Titan
+      if (titan.config.height > this.boneTitan.height) continue;
+      const dist = Math.hypot(
+        titan.root.position.x - bonePos.x,
+        titan.root.position.z - bonePos.z
+      );
+      if (dist <= TITAN_RAGE.GRAB_RANGE && dist < nearestDist) {
+        nearestDist = dist;
+        nearestEligible = titan;
+      }
+    }
+
+    if (!nearestEligible) {
+      this.lastGrabPromptTitanId = null;
+    } else if (
+      this.grabSkillTimer <= 0 &&
+      this.grabSkillCooldown <= 0 &&
+      nearestEligible.id !== this.lastGrabPromptTitanId
+    ) {
+      // Activate Skill 1 for 1.0 second upon getting near a staggered equal/smaller Titan
+      this.grabSkillTimer = TITAN_RAGE.GRAB_WINDOW;
+      this.grabSkillTarget = nearestEligible;
+      this.lastGrabPromptTitanId = nearestEligible.id;
+    }
+
+    if (this.grabSkillTimer > 0) {
+      this.grabSkillTimer -= dt;
+      const t = this.grabSkillTarget;
+      const targetStillValid =
+        t &&
+        t.alive &&
+        t.state === 'stagger' &&
+        Math.hypot(t.root.position.x - bonePos.x, t.root.position.z - bonePos.z) <=
+          TITAN_RAGE.GRAB_RANGE + 8;
+
+      if (!targetStillValid || this.grabSkillTimer <= 0) {
+        this.grabSkillTimer = 0;
+        this.grabSkillTarget = null;
+      }
+    }
+
+    const active = this.grabSkillTimer > 0 && Boolean(this.grabSkillTarget?.alive);
+    const isExecute =
+      active &&
+      this.grabSkillTarget.hp / this.grabSkillTarget.maxHp < TITAN_RAGE.THROW_EXECUTE_THRESHOLD;
+
+    this.hud.updateThrowSkillPrompt(
+      active,
+      this.grabSkillTimer,
+      TITAN_RAGE.GRAB_WINDOW,
+      isExecute,
+      this.touchControls.enabled
+    );
+    this.touchControls.setThrowSkillUi(active, isExecute);
+  }
+
+  _tryUseBoneThrowSkill() {
+    if (this.mode !== 'playing' || !this.rageActive || this.boneTitan.isBusyThrowing()) return;
+    if (this.grabSkillTimer <= 0 || !this.grabSkillTarget || !this.grabSkillTarget.alive) return;
+    const target = this.grabSkillTarget;
+    if (target.config.height > this.boneTitan.height) return;
+
+    this.grabSkillTimer = 0;
+    this.grabSkillTarget = null;
+    this.grabSkillCooldown = 0.65;
+    this.hud.updateThrowSkillPrompt(false);
+    this.touchControls.setThrowSkillUi(false);
+
+    const started = this.boneTitan.startGrabThrow(target, (thrownTitan, releasePos) => {
+      this._launchThrownTitan(thrownTitan, releasePos);
+    });
+
+    if (started) {
+      audio.playBonePunch(false, false);
+      const isExecute = target.hp / target.maxHp < TITAN_RAGE.THROW_EXECUTE_THRESHOLD;
+      this.hud.showAlert(
+        isExecute
+          ? `SKILL 1 — EXECUTING ${target.config.name.toUpperCase()}!`
+          : `SKILL 1 — GRABBED ${target.config.name.toUpperCase()}!`,
+        1400
+      );
+    }
+  }
+
+  _launchThrownTitan(thrownTitan, releasePos) {
+    const forward = this.boneTitan.getForward();
+
+    // Pick another alive Titan to hurl the grabbed Titan at (preferring one in front of Bone Titan)
+    let bestTarget = null;
+    let bestScore = -Infinity;
+    for (const other of this.titans) {
+      if (other === thrownTitan || !other.alive || other.state === 'grabbed') continue;
+      const toOther = new THREE.Vector3(
+        other.root.position.x - releasePos.x,
+        0,
+        other.root.position.z - releasePos.z
+      );
+      const dist = toOther.length();
+      if (dist < 4) continue;
+      const align = toOther.divideScalar(dist).dot(forward);
+      const score = align * 120 - dist * 0.65;
+      if (score > bestScore) {
+        bestScore = score;
+        bestTarget = other;
+      }
+    }
+
+    let dest;
+    if (bestTarget) {
+      dest = new THREE.Vector3(
+        bestTarget.root.position.x,
+        bestTarget.config.height * 0.32,
+        bestTarget.root.position.z
+      );
+    } else {
+      dest = new THREE.Vector3(
+        Math.max(-64, Math.min(64, releasePos.x + forward.x * 72)),
+        0,
+        Math.max(18, Math.min(180, releasePos.z + forward.z * 72))
+      );
+    }
+
+    const horizDist = Math.hypot(dest.x - releasePos.x, dest.z - releasePos.z);
+    const flightTime = Math.max(0.52, Math.min(1.05, horizDist / 76));
+    const gravity = 54;
+    const vx = (dest.x - releasePos.x) / flightTime;
+    const vz = (dest.z - releasePos.z) / flightTime;
+    const vy = Math.max(
+      12,
+      (dest.y - releasePos.y + 0.5 * gravity * flightTime * flightTime) / flightTime
+    );
+
+    thrownTitan.launchThrown(new THREE.Vector3(vx, vy, vz));
+    audio.playBonePunch(false, true);
+    this.player.addCameraShake(0.45);
+    this.player.addFovKick(2.8);
+  }
+
+  _handleThrownTitanImpact(thrownTitan, hitOther, impactPos) {
+    this.particles.spawnBonePunchBurst(impactPos, this.camera.position, true);
+    this.particles.spawnTitanCollapseImpact(impactPos, thrownTitan.mass * 1.35);
+    audio.playBonePunch(true, true);
+    audio.playHeavyImpact();
+    this.hud.showHitmarker('shatter');
+    this.hud.flashImpact();
+    this.hud.vibrate([55, 20, 85]);
+    this.player.addCameraShake(0.85);
+    this.player.addFovKick(4.2);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.065);
+
+    // Damage & stagger any other Titan struck directly or within crash splash radius
+    const impactedOthers = new Set();
+    if (hitOther && hitOther.alive) impactedOthers.add(hitOther);
+    for (const other of this.titans) {
+      if (other === thrownTitan || !other.alive || other.state === 'grabbed') continue;
+      const d = Math.hypot(
+        other.root.position.x - impactPos.x,
+        other.root.position.z - impactPos.z
+      );
+      if (d <= 21) impactedOthers.add(other);
+    }
+
+    for (const other of impactedOthers) {
+      const crashDmg = TITAN_RAGE.THROW_IMPACT_DAMAGE;
+      const otherPart = other.isIronWall && other.kneesExposed ? 'leftKnee' : 'torso';
+      const actualDmg = other.isIronWall && other.kneesExposed ? Math.round(crashDmg / 4.8) : crashDmg;
+      const shownDmg = other.isIronWall && !other.kneesExposed ? Math.round(crashDmg * 0.2) : crashDmg;
+      other.triggerStagger();
+      this.hud.spawnFloatingDamage(
+        other.getAimCenter(),
+        this.camera,
+        `${shownDmg} TITAN CRASH!`,
+        true
+      );
+      other.takeDamage(
+        actualDmg,
+        otherPart,
+        false,
+        impactPos,
+        { onTitanKilled: (t) => this._onTitanKilled(t, true) },
+        this.state.weakPointMultiplier,
+        other.isIronWall && other.kneesExposed
+      );
+    }
+
+    // Thrown Titan outcome: < 25% HP -> instant kill! Otherwise knocked down on ground & stands up later
+    const belowExecute =
+      thrownTitan.hp / thrownTitan.maxHp < TITAN_RAGE.THROW_EXECUTE_THRESHOLD;
+
+    if (belowExecute) {
+      thrownTitan.hp = 0;
+      this.hud.spawnFloatingDamage(impactPos, this.camera, 'EXECUTED!', true);
+      this.hud.showAlert(`${thrownTitan.config.name.toUpperCase()} EXECUTED BY TITAN THROW!`, 2400);
+      thrownTitan.die({ onTitanKilled: (t) => this._onTitanKilled(t, true) });
+    } else {
+      const selfDmg = TITAN_RAGE.THROW_SELF_DAMAGE;
+      this.hud.spawnFloatingDamage(impactPos, this.camera, `${selfDmg} SLAM!`, true);
+      const res = thrownTitan.takeDamage(
+        selfDmg,
+        'torso',
+        false,
+        impactPos,
+        { onTitanKilled: (t) => this._onTitanKilled(t, true) }
+      );
+      if (!res.killed && thrownTitan.alive) {
+        thrownTitan.enterKnockedDown();
+        this.hud.showAlert(
+          `${thrownTitan.config.name.toUpperCase()} KNOCKED DOWN (${thrownTitan.standupDuration.toFixed(1)}s)!`,
+          2000
+        );
+      }
+    }
   }
 
   _handleBonePunch({ origin, fistPos, forward, isSlam }) {
@@ -458,7 +751,7 @@ class TitanDefenseGame {
     }
 
     for (const titan of this.titans) {
-      if (!titan.alive) continue;
+      if (!titan.alive || titan.state === 'grabbed' || titan.state === 'thrown') continue;
       const toEnemy = new THREE.Vector3(
         titan.root.position.x - origin.x,
         0,
@@ -665,6 +958,8 @@ class TitanDefenseGame {
           },
         });
 
+        this._updateBoneThrowSkillWindow(rawDt);
+
         if (this.rageTimeLeft <= 0) {
           this._endTitanRage(true);
         }
@@ -696,6 +991,9 @@ class TitanDefenseGame {
 
       const titanContext = {
         playerX: this.player.rig.root.position.x,
+        boneTitanPos: this.rageActive ? this.boneTitan.getPosition() : null,
+        boneTitanHeight: this.boneTitan.height,
+        allTitans: this.titans,
         addCameraShake: (amt) => this.player.addCameraShake(amt),
         onBossRecovered: (boss) => {
           audio.playBossArrival();
@@ -735,7 +1033,11 @@ class TitanDefenseGame {
         },
         onGateSlam: (dmg, pos) => this._damageGate(dmg, pos),
         onSquadHit: (dmg, pos, msg) => this._damageSquad(dmg, pos, msg),
-        onThrowRock: (start, target, dmg) => this.projectiles.spawnBoulder(start, target, dmg),
+        onBoneTitanHit: (sourceType, pos) => this._damageBoneTitan(sourceType, pos),
+        onThrownTitanImpact: (thrown, hitOther, pos) =>
+          this._handleThrownTitanImpact(thrown, hitOther, pos),
+        onThrowRock: (start, target, dmg, targetKind = 'wall') =>
+          this.projectiles.spawnBoulder(start, target, dmg, targetKind),
       };
 
       for (let i = this.titans.length - 1; i >= 0; i--) {
@@ -752,13 +1054,29 @@ class TitanDefenseGame {
           this._handleSoldierShot(titan, muzzle, hit, dmg),
       });
 
-      this.projectiles.update(simDt, (impactPos, dmg) => {
-        this._damageSquad(dmg, impactPos, 'INCOMING BOULDER IMPACT!');
-      });
+      const boneTarget = this.rageActive
+        ? { position: this.boneTitan.getPosition(), height: this.boneTitan.height }
+        : null;
+
+      this.projectiles.update(
+        simDt,
+        (impactPos, dmg, hitKind = 'wall') => {
+          if (hitKind === 'bone_titan') {
+            this._damageBoneTitan('rock', impactPos);
+          } else if (hitKind === 'wall') {
+            this._damageSquad(dmg, impactPos, 'INCOMING BOULDER IMPACT!');
+          } else {
+            // Dodged boulder shattered on battlefield ground
+            audio.playHeavyImpact();
+            this.particles.spawnDustCloud(impactPos, 1.8);
+          }
+        },
+        boneTarget
+      );
 
       const rageReady = this.state.rage >= this.state.rageMax;
       const rageRatio = this.rageActive
-        ? Math.max(0, this.rageTimeLeft / this.state.rageDuration)
+        ? Math.max(0, Math.min(1, this.rageTimeLeft / this.state.rageDuration))
         : Math.min(1, this.state.rage / this.state.rageMax);
 
       if (this.touchControls.enabled) {

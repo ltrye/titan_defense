@@ -12,14 +12,15 @@ export class ProjectileManager {
     });
   }
 
-  spawnBoulder(startPos, targetPos, damage) {
+  spawnBoulder(startPos, targetPos, damage, targetKind = 'wall') {
     const mesh = new THREE.Mesh(this.boulderGeo, this.boulderMat);
     mesh.position.copy(startPos);
     mesh.castShadow = true;
     this.scene.add(mesh);
 
-    // Compute parabolic velocity to land at targetPos in ~1.65s
-    const flightTime = 1.65;
+    // Compute parabolic velocity to land at targetPos
+    const dist = startPos.distanceTo(targetPos);
+    const flightTime = Math.max(0.85, Math.min(1.65, dist / 52));
     const gravity = 28;
     const vx = (targetPos.x - startPos.x) / flightTime;
     const vz = (targetPos.z - startPos.z) / flightTime;
@@ -30,13 +31,14 @@ export class ProjectileManager {
       vel: new THREE.Vector3(vx, vy, vz),
       gravity,
       damage,
+      targetKind,
       targetPos: targetPos.clone(),
       age: 0,
-      maxAge: flightTime + 0.35,
+      maxAge: flightTime + 0.5,
     });
   }
 
-  update(dt, onImpact) {
+  update(dt, onImpact, boneTarget = null) {
     for (let i = this.boulders.length - 1; i >= 0; i--) {
       const b = this.boulders[i];
       b.age += dt;
@@ -45,9 +47,31 @@ export class ProjectileManager {
       b.mesh.rotation.x += 3.5 * dt;
       b.mesh.rotation.z += 2.2 * dt;
 
-      // Impact when reaching wall plane or ground
-      if (b.mesh.position.z <= 2.4 || b.mesh.position.y <= 1.2 || b.age >= b.maxAge) {
-        onImpact(b.mesh.position.clone(), b.damage);
+      // Check direct hit against active Bone Titan on the battlefield
+      if (boneTarget && b.age > 0.15) {
+        const dx = b.mesh.position.x - boneTarget.position.x;
+        const dz = b.mesh.position.z - boneTarget.position.z;
+        const horizDist = Math.hypot(dx, dz);
+        if (horizDist < 12.5 && b.mesh.position.y >= 1 && b.mesh.position.y <= boneTarget.height * 0.98) {
+          onImpact(b.mesh.position.clone(), b.damage, 'bone_titan');
+          this.scene.remove(b.mesh);
+          this.boulders.splice(i, 1);
+          continue;
+        }
+      }
+
+      // Impact with wall parapet
+      if (b.mesh.position.z <= 3.2) {
+        onImpact(b.mesh.position.clone(), b.damage, 'wall');
+        this.scene.remove(b.mesh);
+        this.boulders.splice(i, 1);
+        continue;
+      }
+
+      // Impact with battlefield ground (e.g. dodged boulder aimed at Bone Titan)
+      if (b.mesh.position.y <= 1.4 || b.age >= b.maxAge) {
+        const hitKind = b.targetKind === 'wall' ? 'wall' : 'ground';
+        onImpact(b.mesh.position.clone(), hitKind === 'ground' ? 0 : b.damage, hitKind);
         this.scene.remove(b.mesh);
         this.boulders.splice(i, 1);
       }

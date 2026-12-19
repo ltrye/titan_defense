@@ -344,12 +344,39 @@ export class BoneTitanController {
     this.comboIndex = 0;
     this.didDeliverHit = false;
     this.stompDrop = 0;
+
+    // Skill 1: Grab & Throw state
+    this.throwState = 'none'; // 'none' | 'lift' | 'hurl'
+    this.throwTimer = 0;
+    this.grabbedTitan = null;
+    this.onThrowRelease = null;
   }
 
   deactivate() {
+    if (this.grabbedTitan && this.grabbedTitan.alive && this.grabbedTitan.state === 'grabbed') {
+      this.grabbedTitan.enterKnockedDown();
+    }
+    this.grabbedTitan = null;
+    this.onThrowRelease = null;
+    this.throwState = 'none';
     this.active = false;
     this.root.visible = false;
     this.punchState = 'idle';
+  }
+
+  startGrabThrow(titan, onThrowRelease) {
+    if (!this.active || this.throwState !== 'none' || !titan || !titan.alive) return false;
+    this.punchState = 'idle';
+    this.throwState = 'lift';
+    this.throwTimer = 0;
+    this.grabbedTitan = titan;
+    this.onThrowRelease = onThrowRelease;
+    titan.setGrabbed();
+    return true;
+  }
+
+  isBusyThrowing() {
+    return this.throwState !== 'none';
   }
 
   getPosition(out = new THREE.Vector3()) {
@@ -397,7 +424,8 @@ export class BoneTitanController {
     if (moveLen > 0.01) {
       isMoving = true;
       const clamped = Math.min(1, moveLen);
-      move.normalize().multiplyScalar(TITAN_RAGE.MOVE_SPEED * clamped * dt);
+      const speedMult = this.throwState === 'lift' ? 0.5 : 1.0;
+      move.normalize().multiplyScalar(TITAN_RAGE.MOVE_SPEED * speedMult * clamped * dt);
       this.root.position.add(move);
     }
 
@@ -416,57 +444,89 @@ export class BoneTitanController {
       onSteam?.(fPos);
     }
 
-    // Punch trigger (LMB or Mobile FIRE/PUNCH button)
-    const wantsPunch = player.isFiring || Boolean(touchInput?.isFiring);
-    if (this.punchCooldown > 0) this.punchCooldown -= dt;
-
-    if (this.punchState === 'idle' && wantsPunch && this.punchCooldown <= 0) {
-      this.punchState = 'windup';
-      this.punchTimer = 0;
-      this.didDeliverHit = false;
-    }
-
-    // Advance punch combo state machine
-    if (this.punchState === 'windup') {
-      const dur = this.comboIndex === 2 ? 0.2 : 0.13;
-      this.punchTimer += dt;
-      if (this.punchTimer >= dur) {
-        this.punchState = 'strike';
-        this.punchTimer = 0;
-      }
-    } else if (this.punchState === 'strike') {
-      this.punchTimer += dt;
-      if (!this.didDeliverHit && this.punchTimer >= 0.05) {
-        this.didDeliverHit = true;
-        const isSlam = this.comboIndex === 2;
+    // ── SKILL 1: GRAB & THROW STATE MACHINE ──
+    if (this.throwState === 'lift') {
+      this.throwTimer += dt;
+      if (this.grabbedTitan && this.grabbedTitan.alive) {
         const fistPos = new THREE.Vector3();
-        if (isSlam) {
-          const l = new THREE.Vector3();
-          const r = new THREE.Vector3();
-          this.rig.fistAnchors.left.getWorldPosition(l);
-          this.rig.fistAnchors.right.getWorldPosition(r);
-          fistPos.copy(l).add(r).multiplyScalar(0.5);
-        } else {
-          const anchor = this.comboIndex === 0 ? this.rig.fistAnchors.right : this.rig.fistAnchors.left;
-          anchor.getWorldPosition(fistPos);
+        this.rig.fistAnchors.right.getWorldPosition(fistPos);
+        this.grabbedTitan.root.position.lerp(
+          new THREE.Vector3(fistPos.x, Math.max(4, fistPos.y - this.grabbedTitan.config.height * 0.45), fistPos.z),
+          Math.min(1, dt * 18)
+        );
+      }
+      if (this.throwTimer >= 0.36) {
+        this.throwState = 'hurl';
+        this.throwTimer = 0;
+        const releasePos = new THREE.Vector3();
+        this.rig.fistAnchors.right.getWorldPosition(releasePos);
+        const grabbed = this.grabbedTitan;
+        const cb = this.onThrowRelease;
+        this.grabbedTitan = null;
+        this.onThrowRelease = null;
+        if (grabbed && grabbed.alive) {
+          cb?.(grabbed, releasePos);
         }
-        onPunchImpact?.({
-          origin: this.root.position.clone(),
-          fistPos,
-          forward: this.getForward(),
-          isSlam,
-        });
       }
-      if (this.punchTimer >= 0.16) {
-        this.punchState = 'recover';
+    } else if (this.throwState === 'hurl') {
+      this.throwTimer += dt;
+      if (this.throwTimer >= 0.24) {
+        this.throwState = 'none';
+        this.punchCooldown = 0.16;
+      }
+    } else {
+      // Punch trigger (LMB or Mobile FIRE/PUNCH button)
+      const wantsPunch = player.isFiring || Boolean(touchInput?.isFiring);
+      if (this.punchCooldown > 0) this.punchCooldown -= dt;
+
+      if (this.punchState === 'idle' && wantsPunch && this.punchCooldown <= 0) {
+        this.punchState = 'windup';
         this.punchTimer = 0;
+        this.didDeliverHit = false;
       }
-    } else if (this.punchState === 'recover') {
-      this.punchTimer += dt;
-      if (this.punchTimer >= 0.18) {
-        this.punchState = 'idle';
-        this.punchCooldown = this.comboIndex === 2 ? 0.34 : 0.16;
-        this.comboIndex = (this.comboIndex + 1) % 3;
+
+      // Advance punch combo state machine
+      if (this.punchState === 'windup') {
+        const dur = this.comboIndex === 2 ? 0.2 : 0.13;
+        this.punchTimer += dt;
+        if (this.punchTimer >= dur) {
+          this.punchState = 'strike';
+          this.punchTimer = 0;
+        }
+      } else if (this.punchState === 'strike') {
+        this.punchTimer += dt;
+        if (!this.didDeliverHit && this.punchTimer >= 0.05) {
+          this.didDeliverHit = true;
+          const isSlam = this.comboIndex === 2;
+          const fistPos = new THREE.Vector3();
+          if (isSlam) {
+            const l = new THREE.Vector3();
+            const r = new THREE.Vector3();
+            this.rig.fistAnchors.left.getWorldPosition(l);
+            this.rig.fistAnchors.right.getWorldPosition(r);
+            fistPos.copy(l).add(r).multiplyScalar(0.5);
+          } else {
+            const anchor = this.comboIndex === 0 ? this.rig.fistAnchors.right : this.rig.fistAnchors.left;
+            anchor.getWorldPosition(fistPos);
+          }
+          onPunchImpact?.({
+            origin: this.root.position.clone(),
+            fistPos,
+            forward: this.getForward(),
+            isSlam,
+          });
+        }
+        if (this.punchTimer >= 0.16) {
+          this.punchState = 'recover';
+          this.punchTimer = 0;
+        }
+      } else if (this.punchState === 'recover') {
+        this.punchTimer += dt;
+        if (this.punchTimer >= 0.18) {
+          this.punchState = 'idle';
+          this.punchCooldown = this.comboIndex === 2 ? 0.34 : 0.16;
+          this.comboIndex = (this.comboIndex + 1) % 3;
+        }
       }
     }
 
@@ -506,6 +566,23 @@ export class BoneTitanController {
       j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, 0.18, dt * 8);
       j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 0.18, dt * 8);
       j.hips.position.y = lerp(j.hips.position.y, this.rig.hipBaseY, dt * 8);
+    }
+
+    // Skill 1 Grab & Throw animations take priority over punches
+    if (this.throwState === 'lift') {
+      j.spine.rotation.x = lerp(j.spine.rotation.x, -0.22, dt * 16);
+      j.spine.rotation.y = lerp(j.spine.rotation.y, -0.55, dt * 16);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -2.75, dt * 18);
+      j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.3, dt * 16);
+      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.35, dt * 16);
+      j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.6, dt * 12);
+      return;
+    } else if (this.throwState === 'hurl') {
+      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.36, dt * 24);
+      j.spine.rotation.y = lerp(j.spine.rotation.y, 0.55, dt * 24);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.45, dt * 28);
+      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.05, dt * 24);
+      return;
     }
 
     // Upper body & lethal pure-bone punch animation
@@ -570,7 +647,7 @@ export class BoneTitanController {
   _updateCamera(dt, player) {
     // Dynamic wide colossal FOV + punch kicks
     player.fovKick += (0 - player.fovKick) * Math.min(1, dt * 12);
-    const targetFov = 72 + player.fovKick;
+    const targetFov = 72 + player.fovKick * 0.7;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 10);
     this.camera.updateProjectionMatrix();
 
@@ -593,14 +670,15 @@ export class BoneTitanController {
 
     camPos.y = Math.max(8, camPos.y);
 
+    // Camera shake scaled down to 50% for smooth readability
     let shakeRoll = 0;
     if (player.cameraShake > 0) {
-      player.cameraShake = Math.max(0, player.cameraShake - dt * 2.2);
+      player.cameraShake = Math.max(0, player.cameraShake - dt * 2.4);
       const p = player.cameraShake * player.cameraShake;
       const t = performance.now() * 0.048;
-      camPos.x += Math.sin(t * 1.7) * p * 1.4;
-      camPos.y += Math.cos(t * 2.3) * p * 1.2;
-      shakeRoll = Math.sin(t * 1.3) * p * 0.036;
+      camPos.x += Math.sin(t * 1.7) * p * 0.7;
+      camPos.y += Math.cos(t * 2.3) * p * 0.6;
+      shakeRoll = Math.sin(t * 1.3) * p * 0.018;
     }
 
     this.camera.position.lerp(camPos, Math.min(1, dt * 12));

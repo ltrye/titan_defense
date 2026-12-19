@@ -92,6 +92,17 @@
         <!-- Floating Damage Numbers Layer -->
         <div id="floating-text-layer" class="floating-text-layer"></div>
 
+        <!-- Bone Titan Skill 1 Prompt (active for 1s near a staggered equal/smaller Titan) -->
+        <div id="titan-skill-prompt" class="titan-skill-prompt hidden">
+          <div class="skill-prompt-row">
+            <span id="skill-prompt-title" class="skill-prompt-title">SKILL 1 [F] — GRAB &amp; THROW</span>
+            <span id="skill-prompt-timer" class="skill-prompt-timer">1.0s</span>
+          </div>
+          <div class="skill-prompt-track">
+            <div id="skill-prompt-fill" class="skill-prompt-fill"></div>
+          </div>
+        </div>
+
         <!-- Titan Rage Skill Gauge (Bottom Center) -->
         <div id="rage-card" class="rage-card">
           <div class="rage-header">
@@ -143,6 +154,7 @@
           <!-- Right Action Cluster -->
           <div class="touch-actions">
             <div class="touch-secondary-row">
+              <button id="touch-throw" class="touch-action-btn touch-small-btn touch-throw-btn hidden" type="button">THROW</button>
               <button id="touch-rage" class="touch-action-btn touch-small-btn touch-rage-btn" type="button">RAGE</button>
               <button id="touch-autofire" class="touch-action-btn touch-small-btn" type="button">AUTO</button>
               <button id="touch-zoom" class="touch-action-btn touch-small-btn" type="button">ZOOM</button>

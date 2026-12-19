@@ -1,9 +1,10 @@
 export class TouchControls {
-  constructor(canvas, { onReload, onPause, onRage } = {}) {
+  constructor(canvas, { onReload, onPause, onRage, onThrowSkill } = {}) {
     this.canvas = canvas;
     this.onReload = onReload;
     this.onPause = onPause;
     this.onRage = onRage;
+    this.onThrowSkill = onThrowSkill;
 
     this.enabled = false;
     this.moveX = 0; // -1 left .. +1 right
@@ -33,6 +34,7 @@ export class TouchControls {
       reloadBtn: document.getElementById('touch-reload'),
       autoFireBtn: document.getElementById('touch-autofire'),
       rageBtn: document.getElementById('touch-rage'),
+      throwBtn: document.getElementById('touch-throw'),
       pauseBtn: document.getElementById('touch-pause'),
     };
 
@@ -186,7 +188,18 @@ export class TouchControls {
   }
 
   _bindButtons() {
-    const { fireBtn, zoomBtn, reloadBtn, autoFireBtn, rageBtn, pauseBtn } = this.el;
+    const { fireBtn, zoomBtn, reloadBtn, autoFireBtn, rageBtn, throwBtn, pauseBtn } = this.el;
+
+    if (throwBtn) {
+      throwBtn.addEventListener(
+        'touchstart',
+        (e) => {
+          e.preventDefault();
+          this.onThrowSkill?.();
+        },
+        { passive: false }
+      );
+    }
 
     if (rageBtn) {
       rageBtn.addEventListener(
@@ -312,6 +325,13 @@ export class TouchControls {
     if (this.el.fireBtn) {
       this.el.fireBtn.textContent = isActive ? 'PUNCH' : 'FIRE';
       this.el.fireBtn.classList.toggle('bone-mode', isActive);
+    }
+  }
+
+  setThrowSkillUi(active, isExecute = false) {
+    if (this.el.throwBtn) {
+      this.el.throwBtn.classList.toggle('hidden', !active);
+      this.el.throwBtn.textContent = isExecute ? 'KILL' : 'THROW';
     }
   }
 

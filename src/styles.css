@@ -1075,3 +1075,82 @@ body.boss-active .alert-banner {
     top: 112px;
   }
 }
+
+/* ── Bone Titan Skill 1: Grab & Throw Prompt + Mobile Button ── */
+.titan-skill-prompt {
+  position: absolute;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 280px;
+  background: rgba(24, 14, 10, 0.92);
+  border: 2px solid #ffe066;
+  border-radius: 9px;
+  padding: 7px 12px;
+  box-shadow: 0 0 24px rgba(255, 165, 36, 0.72);
+  animation: skillPromptPop 0.45s ease-in-out infinite alternate;
+}
+
+.titan-skill-prompt.execute {
+  border-color: #ff4422;
+  box-shadow: 0 0 28px rgba(255, 52, 24, 0.85);
+}
+
+@keyframes skillPromptPop {
+  from { transform: translateX(-50%) scale(1); }
+  to { transform: translateX(-50%) scale(1.05); }
+}
+
+.skill-prompt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+}
+
+.skill-prompt-title {
+  color: #ffe885;
+}
+
+.titan-skill-prompt.execute .skill-prompt-title {
+  color: #ff6e4d;
+}
+
+.skill-prompt-timer {
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-prompt-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.skill-prompt-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff5522, #ffe066);
+}
+
+.touch-throw-btn {
+  background: radial-gradient(circle at 35% 35%, rgba(255, 224, 96, 0.98), rgba(224, 80, 24, 0.95));
+  border-color: #ffffff;
+  color: #1a0d06;
+  box-shadow: 0 0 22px rgba(255, 180, 40, 0.95);
+  animation: touchRagePulse 0.45s ease-in-out infinite alternate;
+}
+
+body.touch-device .titan-skill-prompt {
+  bottom: 58px;
+  width: 224px;
+  padding: 5px 9px;
+}
+
+body.touch-device .skill-prompt-row {
+  font-size: 9px;
+}

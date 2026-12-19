@@ -26,6 +26,10 @@ export class HudController {
       rageLabel: document.getElementById('rage-label'),
       rageStatus: document.getElementById('rage-status'),
       rageFill: document.getElementById('rage-fill'),
+      skillPrompt: document.getElementById('titan-skill-prompt'),
+      skillPromptTitle: document.getElementById('skill-prompt-title'),
+      skillPromptTimer: document.getElementById('skill-prompt-timer'),
+      skillPromptFill: document.getElementById('skill-prompt-fill'),
       bossHud: document.getElementById('boss-hud'),
       bossName: document.getElementById('boss-name'),
       bossHpText: document.getElementById('boss-hp-text'),
@@ -105,7 +109,7 @@ export class HudController {
       if (sep) sep.style.display = 'none';
       this.el.reloadTrack.classList.add('hidden');
       this.el.controlsHint.innerHTML =
-        '<span><b>WASD</b> Stomp</span><span><b>LMB</b> Bone Punch</span><span><b>ESC</b> Pause</span>';
+        '<span><b>WASD</b> Stomp</span><span><b>LMB</b> Bone Punch</span><span><b>F</b> Titan Throw</span><span><b>ESC</b> Pause</span>';
     } else {
       this.el.weaponName.textContent = 'ASSAULT RIFLE';
       this.el.ammoCurrent.textContent = String(player.ammo);
@@ -176,6 +180,24 @@ export class HudController {
     } else {
       this.el.bossPhaseText.textContent = `IRON ARMOR • BREAK ${boss.breaksToDown} UPPER WEAK POINTS (${boss.weakPointsBroken}/${boss.breaksToDown})`;
     }
+  }
+
+  updateThrowSkillPrompt(active, timeLeft = 0, maxTime = 1.0, isExecute = false, isTouch = false) {
+    if (!this.el.skillPrompt) return;
+    if (!active || timeLeft <= 0) {
+      this.el.skillPrompt.classList.add('hidden');
+      this.el.skillPrompt.classList.remove('execute');
+      return;
+    }
+    this.el.skillPrompt.classList.remove('hidden');
+    this.el.skillPrompt.classList.toggle('execute', isExecute);
+    const keyHint = isTouch ? 'TAP THROW' : '[F]';
+    this.el.skillPromptTitle.textContent = isExecute
+      ? `SKILL 1 ${keyHint} — EXECUTE THROW!`
+      : `SKILL 1 ${keyHint} — GRAB & THROW`;
+    this.el.skillPromptTimer.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+    const pct = Math.max(0, Math.min(100, (timeLeft / maxTime) * 100));
+    this.el.skillPromptFill.style.width = `${pct}%`;
   }
 
   showHitmarker(tier = 'body') {

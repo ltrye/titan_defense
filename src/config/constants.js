@@ -43,6 +43,9 @@ export const WEAK_POINT = {
 export const TITAN_RAGE = {
   MAX_RAGE: 100,
   BASE_DURATION: 10.0, // 10 seconds base
+  RAGE_KILL_EXTEND: 2.5, // killing a titan in rage prolongs rage
+  HIT_PENALTY_ATTACK: 1.8, // seconds lost when hit by Attack Titan in rage
+  HIT_PENALTY_ROCK: 2.2, // seconds lost when hit by Rock Titan boulder in rage
   RAGE_PER_KILL: {
     rock: 34,
     attack: 34,
@@ -53,5 +56,12 @@ export const TITAN_RAGE = {
   PUNCH_COOLDOWN: 0.62,
   PUNCH_RANGE: 35.0,
   PUNCH_DAMAGE: 540, // lethal to Attack & Rock Titans in 1-2 punches
-  SLAM_DAMAGE: 860,  // 3rd combo hit: devastating Double-Bone Slam
+  SLAM_DAMAGE: 860, // 3rd combo hit: devastating Double-Bone Slam
+
+  // Skill 1: Titan Throw (grab staggered equal/smaller Titan and hurl at another)
+  GRAB_RANGE: 32.0,
+  GRAB_WINDOW: 1.0, // active for 1 second after getting near a staggered titan
+  THROW_EXECUTE_THRESHOLD: 0.25, // < 25% HP -> instant kill on landing/impact
+  THROW_IMPACT_DAMAGE: 560, // damage dealt to other titans slammed by thrown titan
+  THROW_SELF_DAMAGE: 120, // impact damage taken by thrown titan if >= 25% HP
 };

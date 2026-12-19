@@ -303,15 +303,15 @@ export class PlayerController {
     // Keep camera above wall parapet floor
     camPos.y = Math.max(WORLD.WALL_HEIGHT + 0.9, camPos.y);
 
-    // Trauma-squared organic camera shake (tight on shots, seismic on Titan stomps/slams)
+    // Trauma-squared organic camera shake (scaled to 50% intensity for comfortable readability)
     let shakeRoll = 0;
     if (this.cameraShake > 0) {
-      this.cameraShake = Math.max(0, this.cameraShake - dt * 2.35);
+      this.cameraShake = Math.max(0, this.cameraShake - dt * 2.5);
       const shakePower = this.cameraShake * this.cameraShake;
       const t = performance.now() * 0.048;
-      camPos.x += Math.sin(t * 1.7) * shakePower * 0.45;
-      camPos.y += Math.cos(t * 2.3) * shakePower * 0.42;
-      shakeRoll = Math.sin(t * 1.3) * shakePower * 0.032;
+      camPos.x += Math.sin(t * 1.7) * shakePower * 0.22;
+      camPos.y += Math.cos(t * 2.3) * shakePower * 0.21;
+      shakeRoll = Math.sin(t * 1.3) * shakePower * 0.016;
     }
 
     this.camera.position.copy(camPos);
