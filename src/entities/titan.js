@@ -51,10 +51,23 @@ export class Titan {
     this.hitFlash = 0;
     this.steamTimer = Math.random() * 0.4;
 
-    // Localized additive hit-flinch impulses so bullets physically rock the Titan
-    this.flinchHead = 0;
-    this.flinchTorso = 0;
-    this.flinchSide = 0;
+    // Localized non-accumulating hit-recoil offsets per body part (only the hit part recoils back slightly)
+    this._flinch = {
+      head: 0,
+      torso: 0,
+      leftArm: 0,
+      rightArm: 0,
+      leftLeg: 0,
+      rightLeg: 0,
+    };
+    this._appliedFlinch = {
+      head: 0,
+      torso: 0,
+      leftArm: 0,
+      rightArm: 0,
+      leftLeg: 0,
+      rightLeg: 0,
+    };
     this.stompDrop = 0;
 
     this.targetX =
@@ -142,17 +155,17 @@ export class Titan {
     const massDamp = 1 / Math.sqrt(this.mass);
     const s = strength * massDamp;
     if (partName === 'head') {
-      this.flinchHead = Math.min(0.42, this.flinchHead + 0.16 * s);
-      this.flinchTorso = Math.min(0.2, this.flinchTorso + 0.05 * s);
+      this._flinch.head = Math.min(0.28, this._flinch.head + 0.14 * s);
     } else if (partName === 'leftShoulder' || partName === 'leftHand') {
-      this.flinchSide = Math.max(-0.22, Math.min(0.22, this.flinchSide - 0.09 * s));
-      this.flinchTorso = Math.min(0.2, this.flinchTorso + 0.05 * s);
+      this._flinch.leftArm = Math.min(0.32, this._flinch.leftArm + 0.16 * s);
     } else if (partName === 'rightShoulder' || partName === 'rightHand') {
-      this.flinchSide = Math.max(-0.22, Math.min(0.22, this.flinchSide + 0.09 * s));
-      this.flinchTorso = Math.min(0.2, this.flinchTorso + 0.05 * s);
+      this._flinch.rightArm = Math.min(0.32, this._flinch.rightArm + 0.16 * s);
+    } else if (partName === 'leftKnee' || partName === 'leftFoot') {
+      this._flinch.leftLeg = Math.min(0.22, this._flinch.leftLeg + 0.12 * s);
+    } else if (partName === 'rightKnee' || partName === 'rightFoot') {
+      this._flinch.rightLeg = Math.min(0.22, this._flinch.rightLeg + 0.12 * s);
     } else {
-      this.flinchTorso = Math.min(0.22, this.flinchTorso + 0.06 * s);
-      this.flinchHead = Math.min(0.25, this.flinchHead + 0.04 * s);
+      this._flinch.torso = Math.min(0.14, this._flinch.torso + 0.07 * s);
     }
   }
 
@@ -342,12 +355,49 @@ export class Titan {
     if (this.state === 'downed') return;
     this.state = 'stagger';
     this.staggerTimer = this.config.staggerDuration;
-    this.flinchTorso = 0.25;
-    this.flinchHead = 0.35;
+    this._flinch.torso = 0.14;
+    this._flinch.head = 0.22;
     if (this.rig.heldBoulder) {
       this.rig.heldBoulder.visible = false;
     }
     this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+  }
+
+  _stripAppliedFlinch() {
+    const j = this.rig.joints;
+    const a = this._appliedFlinch;
+    j.head.rotation.x += a.head;
+    j.spine.rotation.x += a.torso;
+    j.leftArm.shoulder.rotation.x -= a.leftArm;
+    j.rightArm.shoulder.rotation.x -= a.rightArm;
+    j.leftLeg.knee.rotation.x -= a.leftLeg;
+    j.rightLeg.knee.rotation.x -= a.rightLeg;
+    a.head = 0;
+    a.torso = 0;
+    a.leftArm = 0;
+    a.rightArm = 0;
+    a.leftLeg = 0;
+    a.rightLeg = 0;
+  }
+
+  _applyCurrentFlinch() {
+    const j = this.rig.joints;
+    const f = this._flinch;
+    const a = this._appliedFlinch;
+    a.head = f.head;
+    a.torso = f.torso;
+    a.leftArm = f.leftArm;
+    a.rightArm = f.rightArm;
+    a.leftLeg = f.leftLeg;
+    a.rightLeg = f.rightLeg;
+
+    // Each hit part only kicks backward slightly (never spins spine.rotation.y!)
+    j.head.rotation.x -= a.head;
+    j.spine.rotation.x -= a.torso;
+    j.leftArm.shoulder.rotation.x += a.leftArm;
+    j.rightArm.shoulder.rotation.x += a.rightArm;
+    j.leftLeg.knee.rotation.x += a.leftLeg;
+    j.rightLeg.knee.rotation.x += a.rightLeg;
   }
 
   die(callbacks) {
@@ -384,10 +434,17 @@ export class Titan {
       }
     }
 
-    // Decay localized flinch & footstep hip drop
-    this.flinchHead = lerp(this.flinchHead, 0, dt * 11);
-    this.flinchTorso = lerp(this.flinchTorso, 0, dt * 10);
-    this.flinchSide = lerp(this.flinchSide, 0, dt * 10);
+    // Strip previous frame's recoil offset before running base animation (prevents ANY accumulation)
+    this._stripAppliedFlinch();
+
+    // Smoothly spring localized part recoil back to 0
+    const decay = Math.min(1, dt * 13);
+    this._flinch.head = lerp(this._flinch.head, 0, decay);
+    this._flinch.torso = lerp(this._flinch.torso, 0, decay);
+    this._flinch.leftArm = lerp(this._flinch.leftArm, 0, decay);
+    this._flinch.rightArm = lerp(this._flinch.rightArm, 0, decay);
+    this._flinch.leftLeg = lerp(this._flinch.leftLeg, 0, decay);
+    this._flinch.rightLeg = lerp(this._flinch.rightLeg, 0, decay);
     this.stompDrop = lerp(this.stompDrop, 0, dt * 9);
 
     if (!this.alive) {
@@ -430,6 +487,7 @@ export class Titan {
       this.downedTimer -= dt;
       this._animateDowned(dt);
       this.rig.damagedKnees?.animate(dt, camera.position);
+      this._applyCurrentFlinch();
       if (this.downedTimer <= 0) {
         this.state = 'move';
         this.kneesExposed = false;
@@ -466,6 +524,7 @@ export class Titan {
     if (this.state === 'stagger') {
       this.staggerTimer -= dt;
       this._animateStagger(dt);
+      this._applyCurrentFlinch();
       if (this.staggerTimer <= 0) {
         this.state = 'move';
         this.rig.updateHealthBar(
@@ -533,11 +592,8 @@ export class Titan {
       }
     }
 
-    // Apply subtle localized bullet flinch on top of current animation pose
-    const j = this.rig.joints;
-    j.head.rotation.x -= this.flinchHead;
-    j.spine.rotation.x -= this.flinchTorso;
-    j.spine.rotation.y += this.flinchSide;
+    // Apply bounded localized recoil ONLY to the affected hit body part
+    this._applyCurrentFlinch();
   }
 
   _executeAttack(context) {
@@ -601,6 +657,7 @@ export class Titan {
 
     const forwardLean = this.type === 'attack' ? 0.24 : 0.1;
     j.spine.rotation.x = lerp(j.spine.rotation.x, forwardLean, dt * 6);
+    j.spine.rotation.y = lerp(j.spine.rotation.y, 0, dt * 8);
     j.spine.rotation.z = lerp(j.spine.rotation.z, Math.cos(this.animTime) * (this.type === 'wall' || this.isIronWall ? 0.09 : 0.06), dt * 7);
     j.head.rotation.x = lerp(j.head.rotation.x, 0.05, dt * 8);
 
@@ -617,6 +674,7 @@ export class Titan {
     j.leftLeg.knee.rotation.x = lerp(j.leftLeg.knee.rotation.x, 0.08, dt * 6);
     j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 0.08, dt * 6);
     j.spine.rotation.x = lerp(j.spine.rotation.x, 0.06 + Math.sin(this.animTime) * 0.03, dt * 5);
+    j.spine.rotation.y = lerp(j.spine.rotation.y, 0, dt * 8);
     j.head.rotation.x = lerp(j.head.rotation.x, 0, dt * 8);
     j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.2, dt * 5);
     j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.2, dt * 5);
@@ -673,6 +731,7 @@ export class Titan {
     j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 1.55, dt * 6);
 
     j.spine.rotation.x = lerp(j.spine.rotation.x, 0.45 + heave, dt * 5);
+    j.spine.rotation.y = lerp(j.spine.rotation.y, 0, dt * 6);
     j.spine.rotation.z = lerp(j.spine.rotation.z, 0, dt * 6);
     j.head.rotation.x = lerp(j.head.rotation.x, 0.35, dt * 6);
 
@@ -693,6 +752,7 @@ export class Titan {
     j.rightLeg.knee.rotation.x = lerp(j.rightLeg.knee.rotation.x, 0.9, dt * 8);
 
     j.spine.rotation.x = lerp(j.spine.rotation.x, -0.35, dt * 7);
+    j.spine.rotation.y = lerp(j.spine.rotation.y, 0, dt * 8);
     j.spine.rotation.z = lerp(j.spine.rotation.z, wobble, dt * 9);
     j.head.rotation.x = lerp(j.head.rotation.x, -0.48, dt * 8);
 
