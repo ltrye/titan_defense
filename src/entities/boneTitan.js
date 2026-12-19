@@ -16,11 +16,11 @@ function createBoneTitanRig(height) {
 
   const baseWallMats = getTitanMaterialSet('wall');
   const fleshMat = baseWallMats.skinMat.clone();
-  fleshMat.color = new THREE.Color(0x7a1f1b);
+  fleshMat.color = new THREE.Color(0x9e322a);
 
   const darkTendonMat = new THREE.MeshStandardMaterial({
-    color: 0x3b1210,
-    roughness: 0.72,
+    color: 0x521c18,
+    roughness: 0.7,
     metalness: 0.08,
   });
 
@@ -132,12 +132,12 @@ function createBoneTitanRig(height) {
   cranium.castShadow = true;
   head.add(cranium);
 
-  // Calcified bone skull mask & crown crest
+  // Calcified bone skull mask on front of face (+Z)
   const skullMask = new THREE.Mesh(
-    new THREE.SphereGeometry(headR * 1.04, 12, 10, -Math.PI * 0.45, Math.PI * 0.9, 0.1, Math.PI * 0.72),
+    new THREE.SphereGeometry(headR * 1.04, 12, 10, 0, Math.PI, 0.12, Math.PI * 0.72),
     boneMat
   );
-  skullMask.position.set(0, headR * 0.96, 0.06 * s);
+  skullMask.position.set(0, headR * 0.96, 0.04 * s);
   head.add(skullMask);
 
   const boneJaw = new THREE.Mesh(new THREE.CapsuleGeometry(headR * 0.44, headR * 0.48, 6, 8), boneMat);
@@ -510,15 +510,15 @@ export class BoneTitanController {
 
     // Upper body & lethal pure-bone punch animation
     if (this.punchState === 'idle') {
-      // Menacing boxer guard stance — both pure-bone fists raised ready to smash
-      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.14, dt * 8);
+      // Wide brawler guard stance — massive pure-bone forearms & spiked fists frame the view
+      j.spine.rotation.x = lerp(j.spine.rotation.x, 0.12, dt * 8);
       j.spine.rotation.y = lerp(j.spine.rotation.y, 0, dt * 8);
-      j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.78, dt * 9);
-      j.leftArm.shoulder.rotation.z = lerp(j.leftArm.shoulder.rotation.z, 0.22, dt * 9);
-      j.leftArm.elbow.rotation.x = lerp(j.leftArm.elbow.rotation.x, -0.95, dt * 9);
-      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.82, dt * 9);
-      j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.22, dt * 9);
-      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.95, dt * 9);
+      j.leftArm.shoulder.rotation.x = lerp(j.leftArm.shoulder.rotation.x, -0.68, dt * 9);
+      j.leftArm.shoulder.rotation.z = lerp(j.leftArm.shoulder.rotation.z, 0.48, dt * 9);
+      j.leftArm.elbow.rotation.x = lerp(j.leftArm.elbow.rotation.x, -0.82, dt * 9);
+      j.rightArm.shoulder.rotation.x = lerp(j.rightArm.shoulder.rotation.x, -0.72, dt * 9);
+      j.rightArm.shoulder.rotation.z = lerp(j.rightArm.shoulder.rotation.z, -0.48, dt * 9);
+      j.rightArm.elbow.rotation.x = lerp(j.rightArm.elbow.rotation.x, -0.82, dt * 9);
     } else if (this.punchState === 'windup') {
       if (this.comboIndex === 0) {
         // Right haymaker cock back

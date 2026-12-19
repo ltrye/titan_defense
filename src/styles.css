@@ -319,12 +319,12 @@ body,
 
 .controls-hint {
   display: flex;
-  gap: 14px;
+  gap: 10px;
   background: rgba(18, 15, 13, 0.72);
   border: 1px solid rgba(255, 224, 180, 0.16);
   border-radius: 8px;
-  padding: 8px 14px;
-  font-size: 12px;
+  padding: 7px 11px;
+  font-size: 11px;
   color: #cfc1b0;
 }
 
