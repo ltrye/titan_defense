@@ -44,7 +44,9 @@ export class TouchControls {
   }
 
   _detectAndBind() {
+    const forceTouch = new URLSearchParams(window.location.search).get('touch') === '1';
     const isCoarse =
+      forceTouch ||
       'ontouchstart' in window ||
       navigator.maxTouchPoints > 0 ||
       (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
