@@ -10,6 +10,16 @@ const ASSET_PATHS = {
   soldier: `${BASE}assets/models/soldier_swat.glb`,
   boulder: `${BASE}assets/models/boulder.glb`,
   titan: `${BASE}assets/models/titan_humanoid.fbx`,
+  trees: [
+    `${BASE}assets/models/tree_pine_1.glb`,
+    `${BASE}assets/models/tree_pine_2.glb`,
+    `${BASE}assets/models/tree_common.glb`,
+  ],
+  rocks: [
+    `${BASE}assets/models/rock_1.glb`,
+    `${BASE}assets/models/rock_2.glb`,
+    `${BASE}assets/models/rock_moss.glb`,
+  ],
 };
 
 const cache = {
@@ -18,6 +28,8 @@ const cache = {
   soldier: null,
   boulder: null,
   titan: null,
+  trees: [],
+  rocks: [],
 };
 
 let loadPromise = null;
@@ -74,11 +86,15 @@ export function preloadGameAssets() {
     loadGlb(ASSET_PATHS.soldier),
     loadGlb(ASSET_PATHS.boulder),
     loadFbx(ASSET_PATHS.titan),
-  ]).then(([rifle, soldier, boulder, titan]) => {
+    Promise.all(ASSET_PATHS.trees.map(loadGlb)),
+    Promise.all(ASSET_PATHS.rocks.map(loadGlb)),
+  ]).then(([rifle, soldier, boulder, titan, trees, rocks]) => {
     cache.rifle = rifle;
     cache.soldier = soldier;
     cache.boulder = boulder;
     cache.titan = titan;
+    cache.trees = trees.filter(Boolean);
+    cache.rocks = rocks.filter(Boolean);
     cache.ready = true;
     return cache;
   });
@@ -174,4 +190,36 @@ export function cloneTitanModel() {
     animations: cache.titan.animations || [],
     rawHeight: 704.0,
   };
+}
+
+/**
+ * Returns a cloned Quaternius CC0 3D Tree (pine or common woodland tree, base at y=0).
+ */
+export function cloneTreeModel(variantIndex = 0) {
+  if (!cache.trees.length) return null;
+  const gltf = cache.trees[Math.abs(variantIndex) % cache.trees.length];
+  const clone = gltf.scene.clone(true);
+  clone.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return clone;
+}
+
+/**
+ * Returns a cloned Quaternius CC0 3D Rock / Mossy Outcrop (base near y=0).
+ */
+export function cloneRockModel(variantIndex = 0) {
+  if (!cache.rocks.length) return null;
+  const gltf = cache.rocks[Math.abs(variantIndex) % cache.rocks.length];
+  const clone = gltf.scene.clone(true);
+  clone.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return clone;
 }

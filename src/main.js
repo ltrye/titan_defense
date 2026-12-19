@@ -102,12 +102,13 @@ class TitanDefenseGame {
     this._bindUI();
     this._setupShowcaseScene();
 
-    // Preload CC0 3D models (SWAT soldiers, assault rifle, boulder, skinned humanoid Titans)
+    // Preload CC0 3D models (SWAT soldiers, assault rifle, boulder, skinned humanoid Titans, trees & rocks)
     this.assetsPromise = preloadGameAssets().then(() => {
       if (!this.player.rig.isGlbModel) {
         this.player.rebuildRig();
       }
       this.squad.setSoldierCount(this.state.soldierCount);
+      this.wallTown.upgradeEnvironmentProps();
     });
 
     this.lastTime = performance.now();

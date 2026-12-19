@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD } from '../config/constants.js';
+import { cloneTreeModel, cloneRockModel } from '../engine/modelLoader.js';
 
 export function createWallTown(scene) {
   const group = new THREE.Group();
@@ -235,7 +236,10 @@ export function createWallTown(scene) {
     group.add(hGroup);
   }
 
-  // 5. Battlefield props: scattered rocks, pine trees, and distant mountains
+  // 5. Battlefield props: 3D CC0 rocks & trees (upgradable once GLBs finish loading)
+  const envPropsGroup = new THREE.Group();
+  group.add(envPropsGroup);
+
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b665d, roughness: 0.92 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3828, roughness: 0.9 });
   const foliageMat = new THREE.MeshStandardMaterial({ color: 0x355033, roughness: 0.88 });
@@ -247,37 +251,189 @@ export function createWallTown(scene) {
     return seed / 4294967296;
   };
 
-  for (let i = 0; i < 34; i++) {
-    const rx = (rand() - 0.5) * 190;
-    const rz = 24 + rand() * 145;
-    if (Math.abs(rx) < 13) continue; // keep road clear
-    const s = 1.1 + rand() * 2.4;
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
-    rock.position.set(rx, s * 0.45, rz);
-    rock.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    group.add(rock);
+  const rockPlacements = [];
+  for (let i = 0; i < 42; i++) {
+    const rx = (rand() - 0.5) * 200;
+    const rz = 20 + rand() * 155;
+    if (Math.abs(rx) < 12) continue; // keep road clear
+    rockPlacements.push({
+      x: rx,
+      z: rz,
+      scale: 2.2 + rand() * 3.8,
+      rotY: rand() * Math.PI * 2,
+      variant: Math.floor(rand() * 3),
+    });
   }
 
-  for (let i = 0; i < 42; i++) {
-    const tx = (rand() - 0.5) * 210;
-    const tz = 30 + rand() * 150;
-    if (Math.abs(tx) < 18) continue;
-    const tree = new THREE.Group();
-    tree.position.set(tx, 0, tz);
-    const scale = 0.85 + rand() * 0.8;
+  const treePlacements = [];
+  for (let i = 0; i < 58; i++) {
+    const tx = (rand() - 0.5) * 220;
+    const tz = 24 + rand() * 160;
+    if (Math.abs(tx) < 16) continue;
+    treePlacements.push({
+      x: tx,
+      z: tz,
+      scale: 2.8 + rand() * 2.1, // ~8.5m - 15.5m trees -> towering 22.4m wall & 34m-72m titans look massive!
+      rotY: rand() * Math.PI * 2,
+      variant: Math.floor(rand() * 3),
+    });
+  }
 
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * scale, 0.55 * scale, 3.5 * scale, 6), trunkMat);
-    trunk.position.y = 1.75 * scale;
-    tree.add(trunk);
+  function populateEnvironmentProps() {
+    while (envPropsGroup.children.length > 0) {
+      envPropsGroup.remove(envPropsGroup.children[0]);
+    }
 
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(2.3 * scale, 7.5 * scale, 7), foliageMat);
-    cone.position.y = 6.5 * scale;
-    cone.castShadow = true;
-    tree.add(cone);
+    for (const rp of rockPlacements) {
+      const rockGlb = cloneRockModel(rp.variant);
+      if (rockGlb) {
+        rockGlb.position.set(rp.x, -0.08, rp.z);
+        rockGlb.rotation.y = rp.rotY;
+        rockGlb.scale.set(rp.scale, rp.scale * (0.85 + (rp.variant % 2) * 0.2), rp.scale);
+        envPropsGroup.add(rockGlb);
+      } else {
+        const s = rp.scale * 0.5;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+        rock.position.set(rp.x, s * 0.45, rp.z);
+        rock.rotation.set(rp.rotY, rp.rotY * 0.7, rp.rotY * 0.3);
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        envPropsGroup.add(rock);
+      }
+    }
 
-    group.add(tree);
+    for (const tp of treePlacements) {
+      const treeGlb = cloneTreeModel(tp.variant);
+      if (treeGlb) {
+        treeGlb.position.set(tp.x, 0, tp.z);
+        treeGlb.rotation.y = tp.rotY;
+        treeGlb.scale.setScalar(tp.scale);
+        envPropsGroup.add(treeGlb);
+      } else {
+        const tree = new THREE.Group();
+        tree.position.set(tp.x, 0, tp.z);
+        const s = tp.scale * 0.34;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.55 * s, 3.5 * s, 6), trunkMat);
+        trunk.position.y = 1.75 * s;
+        tree.add(trunk);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.3 * s, 7.5 * s, 7), foliageMat);
+        cone.position.y = 6.5 * s;
+        cone.castShadow = true;
+        tree.add(cone);
+        envPropsGroup.add(tree);
+      }
+    }
+  }
+
+  populateEnvironmentProps();
+
+  // 6. Mild Low-Lying Ground Mist / Valley Fog (enhances dramatic sense of height from the 22.4m wall)
+  function createMistTexture(isWisp = false) {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+
+    if (isWisp) {
+      // Soft radial mist puff for low-lying volumetric wisps
+      const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.04, size / 2, size / 2, size * 0.48);
+      grad.addColorStop(0.0, 'rgba(246, 224, 198, 0.55)');
+      grad.addColorStop(0.45, 'rgba(235, 206, 178, 0.26)');
+      grad.addColorStop(0.78, 'rgba(220, 185, 155, 0.07)');
+      grad.addColorStop(1.0, 'rgba(220, 185, 155, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+    } else {
+      // Seamless drifting cloud-bank pattern for horizontal ground mist strata
+      let mSeed = 1337;
+      const mRand = () => {
+        mSeed = (mSeed * 1664525 + 1013904223) % 4294967296;
+        return mSeed / 4294967296;
+      };
+      for (let i = 0; i < 42; i++) {
+        const cx = mRand() * size;
+        const cy = mRand() * size;
+        const r = 68 + mRand() * 115;
+        const alpha = 0.08 + mRand() * 0.14;
+        // Tile across edges for seamless wrapping
+        for (const ox of [-size, 0, size]) {
+          for (const oy of [-size, 0, size]) {
+            const grad = ctx.createRadialGradient(cx + ox, cy + oy, r * 0.08, cx + ox, cy + oy, r);
+            grad.addColorStop(0, `rgba(248, 225, 198, ${alpha.toFixed(3)})`);
+            grad.addColorStop(0.55, `rgba(232, 198, 168, ${(alpha * 0.45).toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(220, 182, 148, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = isWisp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.wrapT = isWisp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    return tex;
+  }
+
+  const mistLayers = [];
+  const layerConfigs = [
+    { y: 1.4, opacity: 0.34, repeatX: 3.2, repeatY: 2.6, speedX: 0.012, speedY: -0.005, color: 0xebd0b5 },
+    { y: 4.1, opacity: 0.24, repeatX: 2.4, repeatY: 2.0, speedX: -0.009, speedY: 0.006, color: 0xe4c2a2 },
+    { y: 7.4, opacity: 0.13, repeatX: 1.8, repeatY: 1.5, speedX: 0.007, speedY: 0.004, color: 0xdcb492 },
+  ];
+
+  for (const cfg of layerConfigs) {
+    const tex = createMistTexture(false);
+    tex.repeat.set(cfg.repeatX, cfg.repeatY);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: cfg.color,
+      transparent: true,
+      opacity: cfg.opacity,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: true,
+    });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(380, 235), mat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(0, cfg.y, 122);
+    plane.renderOrder = 2;
+    group.add(plane);
+    mistLayers.push({ tex, speedX: cfg.speedX, speedY: cfg.speedY });
+  }
+
+  // Soft volumetric low-altitude mist wisps drifting over the valley floor & wall base
+  const wispTex = createMistTexture(true);
+  const mistWisps = [];
+  for (let i = 0; i < 24; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: wispTex,
+      color: 0xe8c9ab,
+      transparent: true,
+      opacity: 0.14 + rand() * 0.1,
+      depthWrite: false,
+      fog: true,
+    });
+    const sprite = new THREE.Sprite(mat);
+    const wx = (rand() - 0.5) * 210;
+    const wz = 14 + rand() * 165;
+    const wy = 2.6 + rand() * 4.8;
+    const scaleX = 28 + rand() * 34;
+    const scaleY = 9 + rand() * 9;
+    sprite.position.set(wx, wy, wz);
+    sprite.scale.set(scaleX, scaleY, 1);
+    sprite.renderOrder = 3;
+    group.add(sprite);
+    mistWisps.push({
+      sprite,
+      baseY: wy,
+      driftX: (rand() > 0.5 ? 1 : -1) * (1.2 + rand() * 1.8),
+      phase: rand() * Math.PI * 2,
+    });
   }
 
   // Distant mountain ridge silhouette along the horizon
@@ -295,6 +451,9 @@ export function createWallTown(scene) {
   return {
     group,
     gatePosition: new THREE.Vector3(0, GH * 0.45, D / 2),
+    upgradeEnvironmentProps() {
+      populateEnvironmentProps();
+    },
     onGateHit() {
       gateShakeTimer = 0.35;
     },
@@ -313,6 +472,19 @@ export function createWallTown(scene) {
       }
     },
     update(dt) {
+      // Drift low-lying ground mist strata and valley wisps slowly across the battlefield
+      for (const layer of mistLayers) {
+        layer.tex.offset.x = (layer.tex.offset.x + layer.speedX * dt) % 1;
+        layer.tex.offset.y = (layer.tex.offset.y + layer.speedY * dt) % 1;
+      }
+      for (const w of mistWisps) {
+        w.phase += dt * 0.45;
+        w.sprite.position.x += w.driftX * dt;
+        w.sprite.position.y = w.baseY + Math.sin(w.phase) * 0.7;
+        if (w.sprite.position.x > 115) w.sprite.position.x = -115;
+        if (w.sprite.position.x < -115) w.sprite.position.x = 115;
+      }
+
       if (gateShakeTimer > 0) {
         gateShakeTimer = Math.max(0, gateShakeTimer - dt);
         const mag = gateShakeTimer * 0.9;
