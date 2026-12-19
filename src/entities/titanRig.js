@@ -49,10 +49,15 @@ function createSkinnedTitanRig(titanId, config) {
     if (bones.RightArm) bones.RightArm.scale.set(1.12, 1.22, 1.12);
   }
 
-  // Inverse bone scale factor so attached meshes/anchors use clean world-meter sizes
-  const invS = 1 / baseScale;
+  // Measure ACTUAL world scale of skeleton bones (FBX armatures carry an internal ~107x scale!)
+  root.updateMatrixWorld(true);
+  const refBone = bones.Spine1 || bones.Hips || model;
+  const boneWorldScale = new THREE.Vector3();
+  refBone.getWorldScale(boneWorldScale);
+  const invS = 1 / (boneWorldScale.y || 1);
+
   const hitMeshes = [];
-  const invisHitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const invisHitMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
 
   function attachPart(boneName, partName, radiusMeters, offsetMeters = [0, 0, 0]) {
     const parent = bones[boneName] || model;

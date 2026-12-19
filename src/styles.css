@@ -1154,3 +1154,315 @@ body.touch-device .titan-skill-prompt {
 body.touch-device .skill-prompt-row {
   font-size: 9px;
 }
+
+/* ══════════════════════════════════════════════════════════
+   MINIMALIST TACTICAL HUD OVERHAUL (Max Gameplay Visibility)
+   ══════════════════════════════════════════════════════════ */
+.alert-banner {
+  display: none !important;
+}
+
+.hud-top {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  gap: 8px;
+  align-items: center;
+}
+
+.bar-card {
+  width: 148px;
+  background: rgba(14, 12, 11, 0.56);
+  border: 1px solid rgba(255, 224, 180, 0.16);
+  border-radius: 6px;
+  padding: 5px 8px;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+.bar-header {
+  margin-bottom: 3px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.squad-mini {
+  color: #a99b89;
+  font-weight: 600;
+  margin-left: 3px;
+}
+
+.bar-track {
+  height: 5px;
+}
+
+.bar-sub {
+  display: none;
+}
+
+.day-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 12, 11, 0.62);
+  border: 1px solid rgba(242, 183, 73, 0.34);
+  border-radius: 999px;
+  padding: 4px 11px;
+  backdrop-filter: blur(4px);
+}
+
+.day-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.day-sep {
+  color: rgba(255, 224, 180, 0.45);
+  font-size: 10px;
+}
+
+.titans-remaining {
+  margin-top: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+/* Compact Boss Bar tucked tightly below Day pill */
+.boss-hud {
+  top: 38px;
+  width: min(260px, 50vw);
+  background: rgba(16, 10, 10, 0.72);
+  border-radius: 7px;
+  padding: 4px 9px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.boss-header {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  margin-bottom: 3px;
+}
+
+.boss-track {
+  height: 6px;
+}
+
+.boss-phase-text {
+  margin-top: 2px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+/* Slim Bottom HUD */
+.hud-bottom {
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+}
+
+.controls-hint {
+  background: rgba(14, 12, 11, 0.44);
+  border-color: rgba(255, 224, 180, 0.12);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 10px;
+  gap: 8px;
+  opacity: 0.62;
+}
+
+.weapon-card {
+  background: rgba(14, 12, 11, 0.56);
+  border: 1px solid rgba(255, 224, 180, 0.16);
+  border-radius: 6px;
+  padding: 4px 10px;
+  min-width: auto;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+.weapon-name {
+  display: none;
+}
+
+.ammo-display {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.ammo-sep,
+#ammo-max {
+  font-size: 12px;
+}
+
+.reload-track {
+  height: 3px;
+  margin-top: 3px;
+}
+
+/* Sleek Bottom-Center Rage Bar & Skill 1 Pill */
+.rage-card {
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: 146px;
+  background: rgba(14, 12, 11, 0.62);
+  border-radius: 6px;
+  padding: 4px 8px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+
+.rage-header {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  margin-bottom: 3px;
+}
+
+.rage-track {
+  height: 5px;
+}
+
+.titan-skill-prompt {
+  bottom: 38px;
+  width: 162px;
+  border-width: 1.5px;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.skill-prompt-row {
+  font-size: 9px;
+  margin-bottom: 3px;
+}
+
+.skill-prompt-track {
+  height: 4px;
+}
+
+/* Ultra-Compact Mobile / Landscape Phone Layout */
+@media (max-width: 920px), (max-height: 540px) {
+  .bar-card {
+    width: 112px;
+    padding: 3px 6px;
+  }
+
+  .bar-header {
+    font-size: 9px;
+    margin-bottom: 2px;
+  }
+
+  .bar-track {
+    height: 4px;
+  }
+
+  .day-badge {
+    padding: 3px 8px;
+    gap: 4px;
+  }
+
+  .day-title {
+    font-size: 10px;
+  }
+
+  .titans-remaining {
+    font-size: 9px;
+  }
+
+  .boss-hud {
+    top: 32px;
+    width: min(210px, 48vw);
+    padding: 3px 7px;
+  }
+
+  .boss-header {
+    font-size: 8px;
+    margin-bottom: 2px;
+  }
+
+  .boss-track {
+    height: 5px;
+  }
+
+  .boss-phase-text {
+    font-size: 8px;
+  }
+}
+
+body.touch-device .rage-card {
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: 126px;
+  padding: 3px 7px;
+}
+
+body.touch-device .rage-header {
+  font-size: 8px;
+  margin-bottom: 2px;
+}
+
+body.touch-device .rage-track {
+  height: 4px;
+}
+
+body.touch-device .titan-skill-prompt {
+  bottom: 34px;
+  width: 146px;
+  padding: 3px 7px;
+}
+
+body.touch-device .weapon-card {
+  bottom: auto;
+  padding: 3px 8px;
+}
+
+body.touch-device .ammo-display {
+  font-size: 14px;
+}
+
+body.touch-device .touch-joystick-zone {
+  left: max(8px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: 112px;
+  height: 112px;
+}
+
+body.touch-device .touch-joystick-base {
+  width: 86px;
+  height: 86px;
+  opacity: 0.72;
+}
+
+body.touch-device .touch-joystick-knob {
+  width: 34px;
+  height: 34px;
+}
+
+body.touch-device .touch-actions {
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  gap: 6px;
+}
+
+body.touch-device .touch-secondary-row {
+  gap: 5px;
+}
+
+body.touch-device .touch-small-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 8px;
+  opacity: 0.8;
+}
+
+body.touch-device .touch-fire-btn {
+  width: 66px;
+  height: 66px;
+  font-size: 11px;
+  opacity: 0.84;
+}
+
+body.touch-device .touch-pause-btn {
+  top: max(36px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  width: 30px;
+  height: 30px;
+  font-size: 10px;
+  opacity: 0.75;
+}

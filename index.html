@@ -20,39 +20,33 @@
 
       <!-- In-Game HUD -->
       <div id="hud" class="hud hidden">
-        <!-- Top Status Bars -->
+        <!-- Top Status Bars (Minimalist Compact Strip) -->
         <div class="hud-top">
           <div class="bar-card squad-card">
             <div class="bar-header">
-              <span class="bar-label">SQUAD VITALITY</span>
-              <span id="squad-hp-text" class="bar-value">1000 / 1000</span>
+              <span class="bar-label">SQUAD <span id="squad-count-text" class="squad-mini">×7</span></span>
+              <span id="squad-hp-text" class="bar-value">1000</span>
             </div>
             <div class="bar-track">
               <div id="squad-hp-fill" class="bar-fill squad-fill"></div>
             </div>
-            <div class="bar-sub">
-              <span id="squad-count-text">1 Leader + 6 Riflemen</span>
-            </div>
           </div>
 
           <div class="day-badge">
-            <div class="day-title">DAY <span id="day-number">1</span></div>
-            <div class="titans-remaining">
-              TITANS: <span id="titans-left">0</span>
-            </div>
+            <span class="day-title">D<span id="day-number">1</span></span>
+            <span class="day-sep">&bull;</span>
+            <span class="titans-remaining"><span id="titans-left">0</span> LEFT</span>
           </div>
 
           <div class="bar-card gate-card">
             <div class="bar-header">
-              <span class="bar-label">MAIN GATE INTEGRITY</span>
-              <span id="gate-hp-text" class="bar-value">1500 / 1500</span>
+              <span class="bar-label">GATE</span>
+              <span id="gate-hp-text" class="bar-value">1500</span>
             </div>
             <div class="bar-track">
               <div id="gate-hp-fill" class="bar-fill gate-fill"></div>
             </div>
-            <div class="bar-sub">
-              <span id="gate-status-text">FORTIFIED</span>
-            </div>
+            <span id="gate-status-text" class="hidden"></span>
           </div>
         </div>
 

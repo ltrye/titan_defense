@@ -87,37 +87,36 @@ export class HudController {
 
   updateStats(state, player, titansRemaining, rageInfo = null) {
     const squadPct = Math.max(0, Math.min(100, (state.squadHp / state.squadMaxHp) * 100));
-    this.el.squadHpText.textContent = `${Math.ceil(state.squadHp)} / ${Math.ceil(state.squadMaxHp)}`;
+    this.el.squadHpText.textContent = `${Math.ceil(state.squadHp)}`;
     this.el.squadHpFill.style.width = `${squadPct}%`;
-    this.el.squadCountText.textContent = `1 Leader + ${state.soldierCount} Riflemen`;
+    this.el.squadCountText.textContent = `×${state.soldierCount + 1}`;
 
     const gatePct = Math.max(0, Math.min(100, (state.gateHp / state.gateMaxHp) * 100));
-    this.el.gateHpText.textContent = `${Math.ceil(state.gateHp)} / ${Math.ceil(state.gateMaxHp)}`;
+    this.el.gateHpText.textContent = `${Math.ceil(state.gateHp)}`;
     this.el.gateHpFill.style.width = `${gatePct}%`;
-    this.el.gateStatusText.textContent =
-      gatePct > 65 ? 'FORTIFIED' : gatePct > 30 ? 'DAMAGED' : 'CRITICAL!';
+    this.el.gateStatusText.textContent = '';
 
     this.el.dayNumber.textContent = String(state.day);
     this.el.titansLeft.textContent = String(titansRemaining);
 
     const inBoneMode = Boolean(rageInfo?.active);
     if (inBoneMode) {
-      this.el.weaponName.textContent = 'PURE BONE FISTS';
-      this.el.ammoCurrent.textContent = 'LETHAL';
+      this.el.weaponName.textContent = '';
+      this.el.ammoCurrent.textContent = 'BONE';
       this.el.ammoMax.textContent = '';
       const sep = this.el.ammoDisplay.querySelector('.ammo-sep');
       if (sep) sep.style.display = 'none';
       this.el.reloadTrack.classList.add('hidden');
       this.el.controlsHint.innerHTML =
-        '<span><b>WASD</b> Stomp</span><span><b>LMB</b> Bone Punch</span><span><b>F</b> Titan Throw</span><span><b>ESC</b> Pause</span>';
+        '<span><b>WASD</b></span><span><b>LMB</b> Punch</span><span><b>F</b> Throw</span><span><b>ESC</b></span>';
     } else {
-      this.el.weaponName.textContent = 'ASSAULT RIFLE';
+      this.el.weaponName.textContent = '';
       this.el.ammoCurrent.textContent = String(player.ammo);
       this.el.ammoMax.textContent = String(state.magSize);
       const sep = this.el.ammoDisplay.querySelector('.ammo-sep');
       if (sep) sep.style.display = '';
       this.el.controlsHint.innerHTML =
-        '<span><b>WASD</b> Move</span><span><b>LMB</b> Fire</span><span><b>RMB</b> Zoom</span><span><b>R</b> Reload</span><span><b>Q</b> Titan Rage</span><span><b>ESC</b> Pause</span>';
+        '<span><b>WASD</b></span><span><b>LMB</b></span><span><b>RMB</b> Zoom</span><span><b>R</b></span><span><b>Q</b> Rage</span><span><b>ESC</b></span>';
 
       if (player.isReloading) {
         this.el.reloadTrack.classList.remove('hidden');
@@ -137,13 +136,13 @@ export class HudController {
       this.el.rageVignette.classList.toggle('active', rageInfo.active);
 
       if (rageInfo.active) {
-        this.el.rageLabel.textContent = 'BONE TITAN';
+        this.el.rageLabel.textContent = 'BONE';
         this.el.rageStatus.textContent = `${rageInfo.timeLeft.toFixed(1)}s`;
       } else if (rageInfo.ready) {
-        this.el.rageLabel.textContent = 'TITAN RAGE READY';
-        this.el.rageStatus.textContent = rageInfo.isTouch ? 'TAP RAGE' : 'PRESS [Q]';
+        this.el.rageLabel.textContent = 'RAGE';
+        this.el.rageStatus.textContent = rageInfo.isTouch ? 'READY' : '[Q]';
       } else {
-        this.el.rageLabel.textContent = 'TITAN RAGE';
+        this.el.rageLabel.textContent = 'RAGE';
         this.el.rageStatus.textContent = `${Math.floor(pct)}%`;
       }
     }
@@ -167,8 +166,8 @@ export class HudController {
     document.body.classList.add('boss-active');
     this.el.bossHud.classList.remove('hidden');
     this.el.bossHud.classList.toggle('exposed', boss.kneesExposed);
-    this.el.bossName.textContent = `BOSS: ${boss.config.name.toUpperCase()}`;
-    this.el.bossHpText.textContent = `${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`;
+    this.el.bossName.textContent = boss.config.name.toUpperCase();
+    this.el.bossHpText.textContent = `${Math.ceil(boss.hp)}`;
 
     const hpPct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
     const ghostPct = Math.max(hpPct, Math.min(100, (boss.ghostHp / boss.maxHp) * 100));
@@ -176,9 +175,9 @@ export class HudController {
     this.el.bossGhostFill.style.width = `${ghostPct}%`;
 
     if (boss.kneesExposed) {
-      this.el.bossPhaseText.textContent = `DAMAGED KNEES EXPOSED! SHOOT HIS KNEES NOW (${Math.max(0, boss.downedTimer).toFixed(1)}s)`;
+      this.el.bossPhaseText.textContent = `SHOOT KNEES · ${Math.max(0, boss.downedTimer).toFixed(1)}s`;
     } else {
-      this.el.bossPhaseText.textContent = `IRON ARMOR • BREAK ${boss.breaksToDown} UPPER WEAK POINTS (${boss.weakPointsBroken}/${boss.breaksToDown})`;
+      this.el.bossPhaseText.textContent = `WEAK POINTS ${boss.weakPointsBroken}/${boss.breaksToDown}`;
     }
   }
 
@@ -191,10 +190,8 @@ export class HudController {
     }
     this.el.skillPrompt.classList.remove('hidden');
     this.el.skillPrompt.classList.toggle('execute', isExecute);
-    const keyHint = isTouch ? 'TAP THROW' : '[F]';
-    this.el.skillPromptTitle.textContent = isExecute
-      ? `SKILL 1 ${keyHint} — EXECUTE THROW!`
-      : `SKILL 1 ${keyHint} — GRAB & THROW`;
+    const keyHint = isTouch ? 'THROW' : '[F]';
+    this.el.skillPromptTitle.textContent = isExecute ? `${keyHint} EXECUTE` : `${keyHint} THROW`;
     this.el.skillPromptTimer.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
     const pct = Math.max(0, Math.min(100, (timeLeft / maxTime) * 100));
     this.el.skillPromptFill.style.width = `${pct}%`;
@@ -230,13 +227,11 @@ export class HudController {
     this.flashTimeout = setTimeout(() => el.classList.remove('active'), 260);
   }
 
-  showAlert(message, durationMs = 3000) {
-    this.el.alertBanner.textContent = message;
-    this.el.alertBanner.classList.remove('hidden');
-    clearTimeout(this.alertTimeout);
-    this.alertTimeout = setTimeout(() => {
+  showAlert() {
+    // Notifications disabled in minimalist HUD overhaul to keep gameplay unobstructed
+    if (this.el.alertBanner) {
       this.el.alertBanner.classList.add('hidden');
-    }, durationMs);
+    }
   }
 
   spawnFloatingDamage(worldPos, camera, text, isCrit = false) {
