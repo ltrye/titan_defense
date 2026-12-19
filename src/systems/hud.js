@@ -76,8 +76,9 @@ export class HudController {
       this.el.reloadTrack.classList.add('hidden');
     }
 
-    this.el.crosshair.classList.toggle('zoomed', player.isZooming);
-    const bloomPx = Math.round((player.bloom || 0) * (player.isZooming ? 6 : 14));
+    const zoomed = player.activeZoom ?? player.isZooming;
+    this.el.crosshair.classList.toggle('zoomed', zoomed);
+    const bloomPx = Math.round((player.bloom || 0) * (zoomed ? 6 : 14));
     this.el.crosshair.style.setProperty('--bloom', `${bloomPx}px`);
   }
 

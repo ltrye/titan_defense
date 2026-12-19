@@ -10,6 +10,7 @@ import { SquadManager } from './entities/squad.js';
 import { ProjectileManager } from './entities/projectiles.js';
 import { WaveManager } from './systems/waveManager.js';
 import { HudController } from './systems/hud.js';
+import { TouchControls } from './systems/touchControls.js';
 
 function createFreshRunState() {
   return {
@@ -50,6 +51,19 @@ class TitanDefenseGame {
     this.projectiles = new ProjectileManager(this.scene);
     this.waves = new WaveManager(this.scene);
     this.hud = new HudController();
+    this.autoFireRaycaster = new THREE.Raycaster();
+    this.touchControls = new TouchControls(this.canvas, {
+      onReload: () => {
+        if (this.mode === 'playing') {
+          this.player.startReload(this.state, () => audio.playReload());
+        }
+      },
+      onPause: () => {
+        if (this.mode === 'playing') {
+          this._pauseGame();
+        }
+      },
+    });
 
     this.state = createFreshRunState();
     this.titans = [];
@@ -69,6 +83,22 @@ class TitanDefenseGame {
     this.hud.showScreen('title');
   }
 
+  _pauseGame() {
+    this.mode = 'paused';
+    this.touchControls.reset();
+    this.player.exitPointerLock();
+    this.hud.showScreen('paused');
+  }
+
+  _resumeGame() {
+    audio.unlock();
+    this.mode = 'playing';
+    this.hud.showScreen('playing');
+    if (!this.touchControls.enabled) {
+      this.player.requestPointerLock();
+    }
+  }
+
   _bindUI() {
     this.hud.el.btnStart.addEventListener('click', () => {
       audio.unlock();
@@ -76,10 +106,7 @@ class TitanDefenseGame {
     });
 
     this.hud.el.btnResume.addEventListener('click', () => {
-      audio.unlock();
-      this.mode = 'playing';
-      this.hud.showScreen('playing');
-      this.player.requestPointerLock();
+      this._resumeGame();
     });
 
     this.hud.el.btnRestartPause.addEventListener('click', () => {
@@ -92,9 +119,9 @@ class TitanDefenseGame {
       this.startNewRun();
     });
 
-    // Clicking canvas during active play re-locks pointer
+    // Clicking canvas during active play re-locks pointer (desktop only)
     this.canvas.addEventListener('click', () => {
-      if (this.mode === 'playing' && !this.player.isPointerLocked) {
+      if (this.mode === 'playing' && !this.touchControls.enabled && !this.player.isPointerLocked) {
         audio.unlock();
         this.player.requestPointerLock();
       }
@@ -103,13 +130,9 @@ class TitanDefenseGame {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
         if (this.mode === 'playing') {
-          this.mode = 'paused';
-          this.player.exitPointerLock();
-          this.hud.showScreen('paused');
+          this._pauseGame();
         } else if (this.mode === 'paused') {
-          this.mode = 'playing';
-          this.hud.showScreen('playing');
-          this.player.requestPointerLock();
+          this._resumeGame();
         }
       }
     });
@@ -124,6 +147,7 @@ class TitanDefenseGame {
 
   startNewRun() {
     this._clearEntities();
+    this.touchControls.reset();
     this.state = createFreshRunState();
     this.wallTown.setGateHealthRatio(1);
     this.squad.setSoldierCount(this.state.soldierCount);
@@ -137,7 +161,9 @@ class TitanDefenseGame {
     this.mode = 'playing';
     this.hud.showScreen('playing');
     this.hud.showAlert(`DAY ${day} — DEFEND THE WALL!`, 2600);
-    this.player.requestPointerLock();
+    if (!this.touchControls.enabled) {
+      this.player.requestPointerLock();
+    }
   }
 
   _handlePlayerFire() {
@@ -283,12 +309,14 @@ class TitanDefenseGame {
 
   _triggerGameOver(reason) {
     this.mode = 'gameover';
+    this.touchControls.reset();
     this.player.exitPointerLock();
     this.hud.showGameOver(reason, this.state.day, this.state.kills);
   }
 
   _openDayUpgrades() {
     this.mode = 'upgrade';
+    this.touchControls.reset();
     this.player.exitPointerLock();
     const choices = rollUpgradeChoices(3);
     this.hud.showUpgrades(this.state.day, choices, (picked) => {
@@ -301,6 +329,17 @@ class TitanDefenseGame {
     });
   }
 
+  _isCrosshairOnTitan() {
+    const targets = [];
+    for (const titan of this.titans) {
+      if (titan.alive) targets.push(...titan.getRaycastTargets());
+    }
+    if (targets.length === 0) return false;
+    this.autoFireRaycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    this.autoFireRaycaster.far = this.state.rifleRange;
+    return this.autoFireRaycaster.intersectObjects(targets, false).length > 0;
+  }
+
   _loop(now) {
     requestAnimationFrame(this._loop);
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
@@ -310,8 +349,15 @@ class TitanDefenseGame {
     this.particles.update(dt);
 
     if (this.mode === 'playing') {
+      const autoFireTrigger =
+        this.touchControls.enabled &&
+        this.touchControls.autoFire &&
+        this._isCrosshairOnTitan();
+
       this.player.update(dt, this.state, {
         isActive: true,
+        touchInput: this.touchControls.enabled ? this.touchControls : null,
+        autoFireTrigger,
         onFire: () => this._handlePlayerFire(),
         onReloadStart: () => audio.playReload(),
       });

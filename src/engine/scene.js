@@ -6,7 +6,11 @@ export function createSceneContext(canvas) {
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const isMobile =
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    window.innerWidth <= 920;
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -65,8 +69,9 @@ export function createSceneContext(canvas) {
   const sunLight = new THREE.DirectionalLight(0xffe1b8, 1.9);
   sunLight.position.set(70, 95, 55);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
+  const shadowSize = isMobile ? 1024 : 2048;
+  sunLight.shadow.mapSize.width = shadowSize;
+  sunLight.shadow.mapSize.height = shadowSize;
   sunLight.shadow.camera.near = 15;
   sunLight.shadow.camera.far = 280;
   const d = 95;

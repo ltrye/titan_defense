@@ -167,10 +167,25 @@ export class PlayerController {
     return this.raycaster;
   }
 
-  update(dt, stats, { onFire, onReloadStart, isActive }) {
+  update(dt, stats, { onFire, onReloadStart, isActive, touchInput = null, autoFireTrigger = false }) {
     this._lastStats = stats;
 
-    // Movement along the wall parapet
+    // Effective zoom combines desktop RMB and mobile ZOOM toggle
+    const zooming = this.isZooming || Boolean(touchInput?.isZooming);
+    this.activeZoom = zooming;
+
+    // Apply mobile touch drag-to-aim deltas
+    if (isActive && touchInput) {
+      const { dx, dy } = touchInput.consumeLookDelta();
+      if (dx !== 0 || dy !== 0) {
+        const touchSens = zooming ? 0.0026 : 0.0052;
+        this.yaw -= dx * touchSens;
+        this.pitch -= dy * touchSens;
+        this.pitch = Math.max(-0.85, Math.min(0.82, this.pitch));
+      }
+    }
+
+    // Movement along the wall parapet (WASD + mobile virtual joystick)
     let moveSpeed = 0;
     if (isActive) {
       const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
@@ -182,10 +197,17 @@ export class PlayerController {
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.sub(right);
 
-      if (move.lengthSq() > 0) {
-        move.normalize().multiplyScalar(stats.moveSpeed * dt);
+      if (touchInput && (Math.abs(touchInput.moveX) > 0.08 || Math.abs(touchInput.moveY) > 0.08)) {
+        move.addScaledVector(right, touchInput.moveX);
+        move.addScaledVector(forward, touchInput.moveY);
+      }
+
+      const moveLen = move.length();
+      if (moveLen > 0.01) {
+        const clampedFactor = Math.min(1, moveLen);
+        move.normalize().multiplyScalar(stats.moveSpeed * clampedFactor * dt);
         this.rig.root.position.add(move);
-        moveSpeed = stats.moveSpeed;
+        moveSpeed = stats.moveSpeed * clampedFactor;
       }
 
       // Clamp to wall top walkway
@@ -214,22 +236,23 @@ export class PlayerController {
       }
     }
 
-    // Full-auto continuous firing
+    // Full-auto continuous firing (mouse LMB, mobile FIRE button, or mobile AUTO-FIRE on target)
+    const firingNow = this.isFiring || Boolean(touchInput?.isFiring) || autoFireTrigger;
     if (this.fireCooldown > 0) {
       this.fireCooldown -= dt;
     }
-    if (isActive && this.isFiring && !this.isReloading && this.fireCooldown <= 0) {
+    if (isActive && firingNow && !this.isReloading && this.fireCooldown <= 0) {
       if (this.ammo > 0) {
         this.ammo -= 1;
         this.fireCooldown = stats.fireInterval;
         this.rig.triggerRecoil();
 
         // Crisp assault rifle recoil kick (controlled when zooming)
-        const kickScale = this.isZooming ? 0.5 : 1.0;
+        const kickScale = zooming ? 0.5 : 1.0;
         this.recoilPitch = Math.min(0.065, this.recoilPitch + 0.011 * kickScale);
         this.recoilYaw += (Math.random() - 0.5) * 0.008 * kickScale;
-        this.bloom = Math.min(1.0, this.bloom + (this.isZooming ? 0.1 : 0.16));
-        this.addCameraShake(this.isZooming ? 0.03 : 0.055);
+        this.bloom = Math.min(1.0, this.bloom + (zooming ? 0.1 : 0.16));
+        this.addCameraShake(zooming ? 0.03 : 0.055);
 
         onFire?.();
         if (this.ammo === 0) {
@@ -248,14 +271,14 @@ export class PlayerController {
     this.rig.updateAnim(dt, moveSpeed, effectivePitch);
 
     // Third-person over-the-shoulder camera
-    const targetFov = this.isZooming ? 34 : 60;
+    const targetFov = zooming ? 34 : 60;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 12);
     this.camera.updateProjectionMatrix();
 
     const pos = this.rig.root.position;
-    const shoulderDist = this.isZooming ? 2.5 : 4.5;
-    const shoulderRight = this.isZooming ? 0.72 : 1.05;
-    const shoulderHeight = this.isZooming ? 2.05 : 2.35;
+    const shoulderDist = zooming ? 2.5 : 4.5;
+    const shoulderRight = zooming ? 0.72 : 1.05;
+    const shoulderHeight = zooming ? 2.05 : 2.35;
 
     const lookDir = new THREE.Vector3(
       Math.sin(effectiveYaw) * Math.cos(effectivePitch),

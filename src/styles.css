@@ -14,12 +14,16 @@ body,
   background: #14110f;
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: #f4eee6;
+  touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #game-canvas {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 .hidden {
@@ -502,4 +506,235 @@ body,
 .btn-secondary:hover {
   transform: translateY(-2px);
   filter: brightness(1.08);
+}
+
+/* ── Mobile Touch Controls (shown only on touch devices) ── */
+.mobile-controls {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+}
+
+body.touch-device .mobile-controls {
+  display: block;
+}
+
+body.touch-device .controls-hint {
+  display: none;
+}
+
+/* Position weapon card cleanly above the touch action cluster on mobile */
+body.touch-device .hud-bottom {
+  bottom: auto;
+  top: 78px;
+  left: auto;
+  right: max(12px, env(safe-area-inset-right));
+  justify-content: flex-end;
+}
+
+body.touch-device .weapon-card {
+  min-width: 112px;
+  padding: 6px 10px;
+}
+
+body.touch-device .weapon-name {
+  font-size: 9px;
+}
+
+body.touch-device .ammo-display {
+  font-size: 20px;
+}
+
+.touch-pause-btn {
+  position: absolute;
+  top: 78px;
+  left: max(12px, env(safe-area-inset-left));
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 224, 180, 0.3);
+  background: rgba(18, 15, 13, 0.72);
+  color: #f4eee6;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: auto;
+  touch-action: none;
+  backdrop-filter: blur(4px);
+}
+
+.touch-joystick-zone {
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 136px;
+  height: 136px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-joystick-base {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(20, 17, 15, 0.45);
+  border: 2px solid rgba(255, 224, 180, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.35);
+}
+
+.touch-joystick-knob {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(246, 199, 104, 0.92), rgba(184, 108, 34, 0.85));
+  border: 2px solid rgba(255, 245, 220, 0.7);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transform: translate(0px, 0px);
+  will-change: transform;
+}
+
+.touch-actions {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.touch-secondary-row {
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.touch-action-btn {
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 224, 180, 0.38);
+  background: rgba(20, 17, 15, 0.62);
+  color: #fff4df;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.touch-small-btn {
+  width: 54px;
+  height: 54px;
+  font-size: 10px;
+}
+
+.touch-small-btn.active {
+  background: rgba(232, 155, 56, 0.88);
+  border-color: #fff2c2;
+  color: #18110b;
+}
+
+.touch-fire-btn {
+  width: 88px;
+  height: 88px;
+  font-size: 14px;
+  background: radial-gradient(circle at 35% 35%, rgba(224, 68, 42, 0.88), rgba(155, 28, 22, 0.86));
+  border: 2px solid rgba(255, 200, 140, 0.72);
+}
+
+.touch-fire-btn.active {
+  transform: scale(0.93);
+  background: radial-gradient(circle at 35% 35%, rgba(255, 108, 60, 0.96), rgba(196, 38, 24, 0.95));
+  border-color: #fff5cc;
+}
+
+/* ── Responsive Phone / Tablet Layout ── */
+@media (max-width: 920px), (max-height: 540px) {
+  .hud-top {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    gap: 8px;
+  }
+
+  .bar-card {
+    width: auto;
+    flex: 1;
+    max-width: 220px;
+    padding: 6px 9px;
+  }
+
+  .bar-header {
+    font-size: 10px;
+    margin-bottom: 4px;
+  }
+
+  .bar-track {
+    height: 8px;
+  }
+
+  .bar-sub {
+    display: none;
+  }
+
+  .day-badge {
+    padding: 5px 12px;
+    flex-shrink: 0;
+  }
+
+  .day-title {
+    font-size: 14px;
+  }
+
+  .titans-remaining {
+    font-size: 10px;
+  }
+
+  .alert-banner {
+    top: 66px;
+    font-size: 11px;
+    padding: 5px 12px;
+    max-width: 86vw;
+    text-align: center;
+  }
+
+  .panel {
+    padding: 18px 20px;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+
+  .game-title {
+    font-size: 28px;
+  }
+
+  .panel h2 {
+    font-size: 20px;
+  }
+
+  .subtitle {
+    font-size: 12px;
+    margin-bottom: 14px;
+  }
+
+  .intel-grid,
+  .upgrade-cards {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .intel-item,
+  .upgrade-card {
+    padding: 10px 12px;
+  }
 }

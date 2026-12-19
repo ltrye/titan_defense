@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>Titan Defense</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
@@ -87,6 +90,30 @@
             <div id="reload-bar-track" class="reload-track hidden">
               <div id="reload-bar-fill" class="reload-fill"></div>
             </div>
+          </div>
+        </div>
+
+        <!-- Mobile Touch Controls (shown on touch devices) -->
+        <div id="mobile-controls" class="mobile-controls">
+          <button id="touch-pause" class="touch-mini-btn touch-pause-btn" type="button" aria-label="Pause">
+            &#10074;&#10074;
+          </button>
+
+          <!-- Left Virtual Joystick -->
+          <div id="touch-joystick-zone" class="touch-joystick-zone">
+            <div id="touch-joystick-base" class="touch-joystick-base">
+              <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+            </div>
+          </div>
+
+          <!-- Right Action Cluster -->
+          <div class="touch-actions">
+            <div class="touch-secondary-row">
+              <button id="touch-autofire" class="touch-action-btn touch-small-btn" type="button">AUTO</button>
+              <button id="touch-zoom" class="touch-action-btn touch-small-btn" type="button">ZOOM</button>
+              <button id="touch-reload" class="touch-action-btn touch-small-btn" type="button">RELOAD</button>
+            </div>
+            <button id="touch-fire" class="touch-action-btn touch-fire-btn" type="button">FIRE</button>
           </div>
         </div>
       </div>
