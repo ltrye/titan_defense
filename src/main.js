@@ -910,7 +910,13 @@ class TitanDefenseGame {
   }
 
   _openDayUpgrades() {
-    this._endTitanRage(false);
+    // Keep active Bone Titan form & remaining rage timer paused across perk/shop selection!
+    this.grabSkillTimer = 0;
+    this.grabSkillTarget = null;
+    this.lastGrabPromptTitanId = null;
+    this.hud.updateThrowSkillPrompt(false);
+    this.touchControls.setThrowSkillUi(false);
+
     this.state.gold += 50; // Day survived supply bonus
     this.hitstopTimer = 0;
     this.touchControls.reset();
@@ -926,7 +932,11 @@ class TitanDefenseGame {
     this.mode = 'upgrade';
     const choices = rollUpgradeChoices(3);
     this.hud.showUpgrades(this.state.day, choices, (picked) => {
+      const prevRageDur = this.state.rageDuration;
       picked.apply(this.state);
+      if (this.rageActive && this.state.rageDuration > prevRageDur) {
+        this.rageTimeLeft += this.state.rageDuration - prevRageDur;
+      }
       this.wallTown.setGateHealthRatio(this.state.gateHp / this.state.gateMaxHp);
       this.squad.setSoldierCount(this.state.soldierCount);
       this.player.ammo = this.state.magSize;
@@ -954,7 +964,11 @@ class TitanDefenseGame {
         (item, cost) => {
           if (this.state.gold < cost) return;
           this.state.gold -= cost;
+          const prevRageDur = this.state.rageDuration;
           item.apply(this.state);
+          if (this.rageActive && this.state.rageDuration > prevRageDur) {
+            this.rageTimeLeft += this.state.rageDuration - prevRageDur;
+          }
           this.wallTown.setWallHeight(this.state.wallHeight);
           this.wallTown.setGateHealthRatio(this.state.gateHp / this.state.gateMaxHp);
           this.player.setWallHeight(this.state.wallHeight);
