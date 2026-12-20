@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Titan Defense</title>
+    <script type="module" crossorigin src="./assets/index-B5pvQdI-.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DR_mx891.css">
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Damage, Shatter & Titan Rage Vignettes -->
+      <div id="damage-flash" class="damage-flash"></div>
+      <div id="impact-flash" class="impact-flash"></div>
+      <div id="rage-vignette" class="rage-vignette"></div>
+
+      <!-- In-Game HUD -->
+      <div id="hud" class="hud hidden">
+        <!-- Top Status Bars (Minimalist Compact Strip) -->
+        <div class="hud-top">
+          <div class="bar-card squad-card">
+            <div class="bar-header">
+              <span class="bar-label">SQUAD <span id="squad-count-text" class="squad-mini">×7</span></span>
+              <span id="squad-hp-text" class="bar-value">1000</span>
+            </div>
+            <div class="bar-track">
+              <div id="squad-hp-fill" class="bar-fill squad-fill"></div>
+            </div>
+          </div>
+
+          <div class="day-badge">
+            <span class="day-title">D<span id="day-number">1</span></span>
+            <span class="day-sep">&bull;</span>
+            <span class="titans-remaining"><span id="titans-left">0</span> LEFT</span>
+          </div>
+
+          <div class="bar-card gate-card">
+            <div class="bar-header">
+              <span class="bar-label">GATE</span>
+              <span id="gate-hp-text" class="bar-value">1500</span>
+            </div>
+            <div class="bar-track">
+              <div id="gate-hp-fill" class="bar-fill gate-fill"></div>
+            </div>
+            <span id="gate-status-text" class="hidden"></span>
+          </div>
+        </div>
+
+        <!-- Dedicated Boss Health & Phase Bar (Every 6th Day) -->
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-header">
+            <span id="boss-name" class="boss-name">BOSS: IRON WALL</span>
+            <span id="boss-hp-text" class="boss-hp-text">4200 / 4200</span>
+          </div>
+          <div class="boss-track">
+            <div id="boss-ghost-fill" class="boss-ghost-fill"></div>
+            <div id="boss-hp-fill" class="boss-hp-fill"></div>
+          </div>
+          <div class="boss-stagger-track">
+            <div id="boss-stagger-fill" class="boss-stagger-fill"></div>
+          </div>
+          <div id="boss-phase-text" class="boss-phase-text">
+            STAGGER 0%
+          </div>
+        </div>
+
+        <!-- Dynamic Alerts (Weak Point, Boss, Gate Under Attack) -->
+        <div id="alert-banner" class="alert-banner hidden"></div>
+
+        <!-- Crosshair & 4-Diagonal Hitmarkers -->
+        <div id="crosshair" class="crosshair">
+          <span class="ch-line ch-top"></span>
+          <span class="ch-line ch-bottom"></span>
+          <span class="ch-line ch-left"></span>
+          <span class="ch-line ch-right"></span>
+          <span class="ch-dot"></span>
+          <div id="hitmarker" class="hitmarker">
+            <span class="hm-tick hm-tl"></span>
+            <span class="hm-tick hm-tr"></span>
+            <span class="hm-tick hm-bl"></span>
+            <span class="hm-tick hm-br"></span>
+          </div>
+        </div>
+
+        <!-- Floating Damage Numbers Layer -->
+        <div id="floating-text-layer" class="floating-text-layer"></div>
+
+        <!-- Bone Titan Skill 1 Prompt (active for 1s near a staggered equal/smaller Titan) -->
+        <div id="titan-skill-prompt" class="titan-skill-prompt hidden">
+          <div class="skill-prompt-row">
+            <span id="skill-prompt-title" class="skill-prompt-title">SKILL 1 [F] — GRAB &amp; THROW</span>
+            <span id="skill-prompt-timer" class="skill-prompt-timer">1.0s</span>
+          </div>
+          <div class="skill-prompt-track">
+            <div id="skill-prompt-fill" class="skill-prompt-fill"></div>
+          </div>
+        </div>
+
+        <!-- Titan Rage Skill Gauge (Bottom Center) -->
+        <div id="rage-card" class="rage-card">
+          <div class="rage-header">
+            <span id="rage-label" class="rage-label">TITAN RAGE</span>
+            <span id="rage-status" class="rage-status">0%</span>
+          </div>
+          <div class="rage-track">
+            <div id="rage-fill" class="rage-fill"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Weapon & Controls Bar -->
+        <div class="hud-bottom">
+          <div id="controls-hint" class="controls-hint">
+            <span><b>WASD</b> Move</span>
+            <span><b>LMB</b> Fire</span>
+            <span><b>RMB</b> Zoom</span>
+            <span><b>R</b> Reload</span>
+            <span><b>Q</b> Titan Rage</span>
+            <span><b>ESC</b> Pause</span>
+          </div>
+
+          <div id="weapon-card" class="weapon-card">
+            <div id="weapon-name" class="weapon-name">ASSAULT RIFLE</div>
+            <div id="ammo-display" class="ammo-display">
+              <span id="ammo-current">30</span>
+              <span class="ammo-sep">/</span>
+              <span id="ammo-max">30</span>
+            </div>
+            <div id="reload-bar-track" class="reload-track hidden">
+              <div id="reload-bar-fill" class="reload-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mobile Touch Controls (shown on touch devices) -->
+        <div id="mobile-controls" class="mobile-controls">
+          <button id="touch-pause" class="touch-mini-btn touch-pause-btn" type="button" aria-label="Pause">
+            &#10074;&#10074;
+          </button>
+
+          <!-- Left Virtual Joystick -->
+          <div id="touch-joystick-zone" class="touch-joystick-zone">
+            <div id="touch-joystick-base" class="touch-joystick-base">
+              <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+            </div>
+          </div>
+
+          <!-- Right Action Cluster -->
+          <div class="touch-actions">
+            <div class="touch-secondary-row">
+              <button id="touch-throw" class="touch-action-btn touch-small-btn touch-throw-btn hidden" type="button">THROW</button>
+              <button id="touch-rage" class="touch-action-btn touch-small-btn touch-rage-btn" type="button">RAGE</button>
+              <button id="touch-autofire" class="touch-action-btn touch-small-btn" type="button">AUTO</button>
+              <button id="touch-zoom" class="touch-action-btn touch-small-btn" type="button">ZOOM</button>
+              <button id="touch-reload" class="touch-action-btn touch-small-btn" type="button">RELOAD</button>
+            </div>
+            <button id="touch-fire" class="touch-action-btn touch-fire-btn" type="button">FIRE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title / Start Overlay -->
+      <div id="title-overlay" class="overlay">
+        <div class="panel title-panel">
+          <div class="eyebrow">WALL GARRISON SURVIVAL</div>
+          <h1 class="game-title">TITAN DEFENSE</h1>
+          <p class="subtitle">
+            Hold the parapet with your riflemen. Shatter glowing weak points to stagger advancing
+            Titans before they breach the Main Gate or wipe out your squad.
+          </p>
+
+          <div class="intel-grid">
+            <div class="intel-item">
+              <div class="intel-name attack-color">ATTACK TITAN</div>
+              <div class="intel-desc">Fast, targets soldiers on the wall. Weak points favor <b>Head &amp; Shoulders</b>.</div>
+            </div>
+            <div class="intel-item">
+              <div class="intel-name wall-color">WALL TITAN</div>
+              <div class="intel-desc">Colossal siege giant slamming the Main Gate. Weak points favor <b>Knees &amp; Feet</b>.</div>
+            </div>
+            <div class="intel-item">
+              <div class="intel-name rock-color">ROCK TITAN</div>
+              <div class="intel-desc">Long-armed hurler throwing boulders at the wall. Weak points favor <b>Hands &amp; Shoulders</b>.</div>
+            </div>
+          </div>
+
+          <button id="btn-start" class="btn-primary">DEPLOY TO THE WALL (DAY 1)</button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="panel compact-panel">
+          <h2>PAUSED</h2>
+          <p class="subtitle">Click Resume to lock aim and return to the parapet.</p>
+          <div class="btn-row">
+            <button id="btn-resume" class="btn-primary">RESUME</button>
+            <button id="btn-restart-pause" class="btn-secondary">RESTART DAY 1</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Day Complete / Roguelite Upgrade Overlay -->
+      <div id="upgrade-overlay" class="overlay hidden">
+        <div class="panel upgrade-panel">
+          <div class="eyebrow">DAY <span id="cleared-day-num">1</span> SURVIVED</div>
+          <h2>CHOOSE A GARRISON UPGRADE</h2>
+          <p class="subtitle">Prepare your squad and wall before the next assault.</p>
+          <div id="upgrade-cards" class="upgrade-cards"></div>
+        </div>
+      </div>
+
+      <!-- Every-4-Day Fortress Shop Overlay -->
+      <div id="shop-overlay" class="overlay hidden">
+        <div class="panel shop-panel">
+          <div class="shop-top-row">
+            <div>
+              <div class="eyebrow">DAY <span id="shop-day-num">4</span> GARRISON SUPPLY</div>
+              <h2>FORTRESS SHOP</h2>
+            </div>
+            <div class="shop-gold-pill">
+              <span class="gold-dot"></span>
+              <span id="shop-gold-val">0</span>G
+            </div>
+          </div>
+          <div class="shop-meta-strip">
+            <span>WALL: <b id="shop-wall-height">22.4m</b></span>
+            <span>NEXT TITANS: <b id="shop-titan-scale">1.44×</b></span>
+            <span>HEIGHT-GAP DMG: <b id="shop-gap-mult">1.49×</b></span>
+          </div>
+          <div id="shop-grid" class="shop-grid"></div>
+          <div class="shop-footer">
+            <button id="btn-shop-continue" class="btn-primary">CONTINUE TO DAY 5</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="overlay hidden">
+        <div class="panel compact-panel">
+          <div class="eyebrow danger-text">THE WALL HAS FALLEN</div>
+          <h2 id="gameover-reason">MAIN GATE BREACHED</h2>
+          <p id="gameover-stats" class="subtitle">
+            Survived until Day 1 &bull; 0 Titans Slain
+          </p>
+          <button id="btn-retry" class="btn-primary">RESET TO DAY 1</button>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
