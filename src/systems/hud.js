@@ -35,6 +35,7 @@ export class HudController {
       bossHpText: document.getElementById('boss-hp-text'),
       bossGhostFill: document.getElementById('boss-ghost-fill'),
       bossHpFill: document.getElementById('boss-hp-fill'),
+      bossStaggerFill: document.getElementById('boss-stagger-fill'),
       bossPhaseText: document.getElementById('boss-phase-text'),
       crosshair: document.getElementById('crosshair'),
       hitmarker: document.getElementById('hitmarker'),
@@ -182,13 +183,20 @@ export class HudController {
 
     const hpPct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
     const ghostPct = Math.max(hpPct, Math.min(100, (boss.ghostHp / boss.maxHp) * 100));
+    const staggerPct = boss.kneesExposed
+      ? 100
+      : Math.max(0, Math.min(100, (boss.stagger / Math.max(1, boss.staggerMax)) * 100));
+
     this.el.bossHpFill.style.width = `${hpPct}%`;
     this.el.bossGhostFill.style.width = `${ghostPct}%`;
+    if (this.el.bossStaggerFill) {
+      this.el.bossStaggerFill.style.width = `${staggerPct}%`;
+    }
 
     if (boss.kneesExposed) {
       this.el.bossPhaseText.textContent = `SHOOT KNEES · ${Math.max(0, boss.downedTimer).toFixed(1)}s`;
     } else {
-      this.el.bossPhaseText.textContent = `WEAK POINTS ${boss.weakPointsBroken}/${boss.breaksToDown}`;
+      this.el.bossPhaseText.textContent = `STAGGER ${Math.floor(staggerPct)}%`;
     }
   }
 

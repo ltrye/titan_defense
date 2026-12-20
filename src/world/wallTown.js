@@ -48,16 +48,17 @@ export function createWallTown(scene) {
     emissiveIntensity: 0.5,
   });
 
-  // 1. Ground plane (Battlefield + Town)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), groundMat);
+  // 1. Ground plane (Battlefield + Town + The Mist)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(620, 660), groundMat);
   ground.rotation.x = -Math.PI / 2;
+  ground.position.z = 50;
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Dirt road leading straight to the Main Gate
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(16, 220), roadMat);
+  // Dirt road leading out of The Mist straight to the Main Gate
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(16, 260), roadMat);
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0.03, 95);
+  road.position.set(0, 0.03, 120);
   road.receiveShadow = true;
   group.add(road);
 
@@ -440,13 +441,115 @@ export function createWallTown(scene) {
     });
   }
 
-  // Distant mountain ridge silhouette along the horizon
+  // 7. "The Mist" — Mysterious Towering Fog Bank on the Horizon where Titans Emerge!
+  function createMistWallTexture() {
+    const w = 512;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+
+    // Base dense mist gradient: thicker near valley floor, fading softly into the dusk sky
+    const baseGrad = ctx.createLinearGradient(0, h, 0, 0);
+    baseGrad.addColorStop(0.0, 'rgba(230, 198, 174, 0.92)');
+    baseGrad.addColorStop(0.42, 'rgba(218, 186, 168, 0.72)');
+    baseGrad.addColorStop(0.75, 'rgba(195, 168, 162, 0.28)');
+    baseGrad.addColorStop(1.0, 'rgba(180, 158, 158, 0.0)');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Billowing cloud puffs seamlessly tiled horizontally
+    let s2 = 9001;
+    const r2 = () => {
+      s2 = (s2 * 1664525 + 1013904223) % 4294967296;
+      return s2 / 4294967296;
+    };
+    for (let i = 0; i < 36; i++) {
+      const cx = r2() * w;
+      const cy = h * (0.28 + r2() * 0.65);
+      const rad = 36 + r2() * 72;
+      const alpha = 0.14 + r2() * 0.2;
+      for (const ox of [-w, 0, w]) {
+        const g = ctx.createRadialGradient(cx + ox, cy, rad * 0.1, cx + ox, cy, rad);
+        g.addColorStop(0, `rgba(246, 224, 206, ${alpha.toFixed(3)})`);
+        g.addColorStop(0.6, `rgba(218, 188, 172, ${(alpha * 0.45).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(200, 174, 162, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+
+  const mistWallCurtains = [];
+  const curtainConfigs = [
+    { z: 178, h: 68, opacity: 0.34, speedX: 0.011, color: 0xe6cbb6 },
+    { z: 200, h: 86, opacity: 0.52, speedX: -0.008, color: 0xdcc0ae },
+    { z: 222, h: 105, opacity: 0.72, speedX: 0.006, color: 0xd0b4a6 },
+  ];
+
+  for (const cfg of curtainConfigs) {
+    const tex = createMistWallTexture();
+    tex.repeat.set(2.5, 1);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: cfg.color,
+      transparent: true,
+      opacity: cfg.opacity,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false, // Keep The Mist glowing eerily on the horizon!
+    });
+    const curtain = new THREE.Mesh(new THREE.PlaneGeometry(460, cfg.h), mat);
+    curtain.position.set(0, cfg.h * 0.46, cfg.z);
+    curtain.renderOrder = 4;
+    group.add(curtain);
+    mistWallCurtains.push({ tex, speedX: cfg.speedX });
+  }
+
+  // Churning volumetric mist banks along the front edge of The Mist (z = 172..226)
+  for (let i = 0; i < 20; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: wispTex,
+      color: 0xe2c4b0,
+      transparent: true,
+      opacity: 0.24 + rand() * 0.16,
+      depthWrite: false,
+      fog: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    const wx = (rand() - 0.5) * 260;
+    const wz = 172 + rand() * 54;
+    const wy = 14 + rand() * 28;
+    const scaleX = 68 + rand() * 52;
+    const scaleY = 34 + rand() * 28;
+    sprite.position.set(wx, wy, wz);
+    sprite.scale.set(scaleX, scaleY, 1);
+    sprite.renderOrder = 5;
+    group.add(sprite);
+    mistWisps.push({
+      sprite,
+      baseY: wy,
+      driftX: (rand() > 0.5 ? 1 : -1) * (1.5 + rand() * 2.2),
+      phase: rand() * Math.PI * 2,
+    });
+  }
+
+  // Distant mountain ridge silhouette looming behind The Mist
   const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x5c5856, roughness: 0.98 });
   for (let i = -5; i <= 5; i++) {
-    const h = 38 + (Math.abs(i * 19) % 35);
-    const r = 34 + (Math.abs(i * 11) % 24);
+    const h = 48 + (Math.abs(i * 19) % 42);
+    const r = 40 + (Math.abs(i * 11) % 28);
     const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), ridgeMat);
-    peak.position.set(i * 42 + (i % 2) * 12, h / 2 - 2, 215 + Math.abs(i) * 4);
+    peak.position.set(i * 46 + (i % 2) * 14, h / 2 - 2, 268 + Math.abs(i) * 5);
     group.add(peak);
   }
 
@@ -483,17 +586,20 @@ export function createWallTown(scene) {
       }
     },
     update(dt) {
-      // Drift low-lying ground mist strata and valley wisps slowly across the battlefield
+      // Drift low-lying ground mist strata, The Mist horizon curtains, and valley wisps
       for (const layer of mistLayers) {
         layer.tex.offset.x = (layer.tex.offset.x + layer.speedX * dt) % 1;
         layer.tex.offset.y = (layer.tex.offset.y + layer.speedY * dt) % 1;
       }
+      for (const c of mistWallCurtains) {
+        c.tex.offset.x = (c.tex.offset.x + c.speedX * dt) % 1;
+      }
       for (const w of mistWisps) {
         w.phase += dt * 0.45;
         w.sprite.position.x += w.driftX * dt;
-        w.sprite.position.y = w.baseY + Math.sin(w.phase) * 0.7;
-        if (w.sprite.position.x > 115) w.sprite.position.x = -115;
-        if (w.sprite.position.x < -115) w.sprite.position.x = 115;
+        w.sprite.position.y = w.baseY + Math.sin(w.phase) * 0.9;
+        if (w.sprite.position.x > 135) w.sprite.position.x = -135;
+        if (w.sprite.position.x < -135) w.sprite.position.x = 135;
       }
 
       if (gateShakeTimer > 0) {

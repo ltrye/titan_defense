@@ -33,9 +33,10 @@ export class Titan {
     this.alive = true;
     this.shouldRemove = false;
 
-    // Iron Wall Boss mechanics: break 2 upper weak points -> falls to knees -> shoot damaged knees
-    this.weakPointsBroken = 0;
-    this.breaksToDown = config.breaksToDown || 2;
+    // Stagger Bar system (all Titans including Iron Wall Boss stagger/topple when stagger bar fills!)
+    this.staggerMax = Math.round((config.staggerMax || 220) * Math.sqrt(dayScale));
+    this.stagger = 0;
+    this.staggerDecayDelay = 0;
     this.downedTimer = 0;
     this.kneesExposed = false;
 
@@ -227,7 +228,7 @@ export class Titan {
         return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: true, hitIron: isLegPart, actualDamage: chipDmg };
       }
 
-      // Phase 1: Standing Armored -> break 2 upper-body weak points to make him fall and damage his knees!
+      // Phase 1: Standing Armored -> fill Stagger Bar (weak-point breaks fill it substantially!) to topple onto knees!
       const hitActiveWeakPoint =
         this.weakPointActive && (isWeakPointHit || hitPart === this.weakPointPart);
 
@@ -238,42 +239,41 @@ export class Titan {
         const progress = Math.min(1, 1 - Math.max(0, this.weakPointHp) / this.weakPointMaxHp);
 
         if (this.weakPointHp <= 0) {
-          this.weakPointsBroken += 1;
           const breakChip = Math.round(baseDamage * 5.0);
-          this.hp = Math.max(1, this.hp - breakChip); // Knees finish him off unless already tiny HP
+          this.hp = Math.max(1, this.hp - breakChip);
           const wpPos = new THREE.Vector3();
           this.rig.weakPoint.group.getWorldPosition(wpPos);
           this.clearWeakPoint();
 
-          if (this.weakPointsBroken >= this.breaksToDown) {
-            this.weakPointsBroken = 0;
-            this.triggerDowned();
-            callbacks?.onBossDowned?.(this, wpPos, breakChip);
-          } else {
-            this.triggerStagger();
-            callbacks?.onBossWeakPointBreak?.(this, wpPos, breakChip, this.weakPointsBroken, this.breaksToDown);
+          const downed = this.addStagger(this.staggerMax * 0.46, callbacks, wpPos);
+          if (!downed) {
+            callbacks?.onBossWeakPointBreak?.(this, wpPos, breakChip);
           }
 
-          this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+          this._syncHealthBar();
           return { killed: false, hitWeakPoint: true, shattered: true, hitDamagedKnee: false, deflected: false };
         } else {
           const tickDmg = Math.max(2, Math.round(baseDamage * 0.65));
           this.hp = Math.max(1, this.hp - tickDmg);
+          this.addStagger(baseDamage * 0.5, callbacks, hitPos);
           callbacks?.onWeakPointHit?.(this, hitPos, tickDmg, progress);
-          this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name, this.ghostHp / this.maxHp);
+          this._syncHealthBar();
           return { killed: false, hitWeakPoint: true, shattered: false, hitDamagedKnee: false, deflected: false };
         }
       }
 
-      // Non-weak-point hit while Iron Wall is standing -> armor deflects (iron legs hardest!)
+      // Non-weak-point hit while Iron Wall is standing -> iron legs deflect (0 stagger); upper body builds stagger slowly
       const armorDmg = Math.max(1, Math.round(baseDamage * (isLegPart ? 0.14 : 0.2)));
       this.hp = Math.max(0, this.hp - armorDmg);
       this._applyHitFlinch(hitPart, 0.35);
+      if (!isLegPart) {
+        this.addStagger(baseDamage * 0.35, callbacks, hitPos);
+      }
       if (this.hp <= 0) {
         this.die(callbacks);
         return { killed: true, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: true, hitIron: isLegPart, actualDamage: armorDmg };
       }
-      this.rig.updateHealthBar(this.hp / this.maxHp, this.state === 'stagger', this.config.name, this.ghostHp / this.maxHp);
+      this._syncHealthBar();
       return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: true, hitIron: isLegPart, actualDamage: armorDmg };
     }
 
@@ -285,32 +285,29 @@ export class Titan {
     this.ghostDelay = 0.22;
 
     if (hitActiveWeakPoint) {
-      // Stronger physical flinch when weak point is hammered
       this._applyHitFlinch(this.weakPointPart || hitPart, 1.8);
-
-      // Drain internal hidden weak-point HP and pop weak-point scale up for clear hit feedback
       this.weakPointHp -= baseDamage;
       this.wpHitPop = Math.min(0.7, this.wpHitPop + 0.4);
       const progress = Math.min(1, 1 - Math.max(0, this.weakPointHp) / this.weakPointMaxHp);
 
       if (this.weakPointHp <= 0) {
-        // Weak Point SHATTERED -> massive burst damage + stagger!
+        // Weak Point SHATTERED -> massive burst damage + substantial stagger bar surge!
         const shatterDmg = Math.round(baseDamage * weakPointMultiplier);
         this.hp = Math.max(0, this.hp - shatterDmg);
         const wpPos = new THREE.Vector3();
         this.rig.weakPoint.group.getWorldPosition(wpPos);
         this.clearWeakPoint();
-        this.triggerStagger();
         callbacks?.onWeakPointShatter?.(this, wpPos, shatterDmg);
 
         if (this.hp <= 0) {
           this.die(callbacks);
           return { killed: true, hitWeakPoint: true, shattered: true, hitDamagedKnee: false, deflected: false };
         }
-        this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+        this.addStagger(this.staggerMax * 0.55, callbacks, wpPos);
+        this._syncHealthBar();
         return { killed: false, hitWeakPoint: true, shattered: true, hitDamagedKnee: false, deflected: false };
       } else {
-        // Weak Point damaged (not yet broken): deals boosted damage & swells up
+        // Weak Point hit (not yet broken): boosted damage + moderate stagger gain
         const tickDmg = Math.round(baseDamage * 2.4);
         this.hp = Math.max(0, this.hp - tickDmg);
         callbacks?.onWeakPointHit?.(this, hitPos, tickDmg, progress);
@@ -319,17 +316,13 @@ export class Titan {
           this.die(callbacks);
           return { killed: true, hitWeakPoint: true, shattered: false, hitDamagedKnee: false, deflected: false };
         }
-        this.rig.updateHealthBar(
-          this.hp / this.maxHp,
-          this.state === 'stagger',
-          this.config.name,
-          this.ghostHp / this.maxHp
-        );
+        this.addStagger(baseDamage * 0.65, callbacks, hitPos);
+        this._syncHealthBar();
         return { killed: false, hitWeakPoint: true, shattered: false, hitDamagedKnee: false, deflected: false };
       }
     }
 
-    // Standard non-weak-point body hit
+    // Standard non-weak-point body hit: modest damage + slow Stagger Bar buildup
     this._applyHitFlinch(hitPart, 0.75);
     const finalDamage = Math.round(baseDamage);
     this.hp = Math.max(0, this.hp - finalDamage);
@@ -339,27 +332,64 @@ export class Titan {
       return { killed: true, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: false };
     }
 
+    this.addStagger(baseDamage * 0.55, callbacks, hitPos);
+    this._syncHealthBar();
+    return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: false };
+  }
+
+  _syncHealthBar() {
     this.rig.updateHealthBar(
       this.hp / this.maxHp,
-      this.state === 'stagger',
+      this.state === 'stagger' || this.state === 'downed' || this.state === 'knocked_down',
       this.config.name,
-      this.ghostHp / this.maxHp
+      this.ghostHp / this.maxHp,
+      this.stagger / this.staggerMax
     );
-    return { killed: false, hitWeakPoint: false, shattered: false, hitDamagedKnee: false, deflected: false };
+  }
+
+  addStagger(amount, callbacks = null, hitPos = null) {
+    if (
+      !this.alive ||
+      this.state === 'stagger' ||
+      this.state === 'downed' ||
+      this.state === 'grabbed' ||
+      this.state === 'thrown' ||
+      this.state === 'knocked_down'
+    ) {
+      return false;
+    }
+    this.stagger = Math.min(this.staggerMax, this.stagger + amount);
+    this.staggerDecayDelay = 3.2;
+
+    if (this.stagger >= this.staggerMax) {
+      this.stagger = 0;
+      const pos = hitPos || this.getAimCenter();
+      if (this.isIronWall) {
+        this.triggerDowned();
+        callbacks?.onBossDowned?.(this, pos);
+      } else {
+        this.triggerStagger();
+        callbacks?.onTitanStaggered?.(this, pos);
+      }
+      return true;
+    }
+    return false;
   }
 
   triggerDowned() {
     this.state = 'downed';
     this.downedTimer = this.config.downedDuration || 9.0;
+    this.stagger = 0;
     this.kneesExposed = true;
     this.clearWeakPoint();
     this.rig.damagedKnees?.setExposed(true);
-    this.rig.updateHealthBar(this.hp / this.maxHp, true, this.config.name, this.ghostHp / this.maxHp);
+    this._syncHealthBar();
   }
 
   triggerStagger() {
     if (this.state === 'downed') return;
     this.state = 'stagger';
+    this.stagger = 0;
     this.staggerTimer = this.config.staggerDuration;
     this._flinch.torso = 0.14;
     this._flinch.head = 0.22;
@@ -452,19 +482,26 @@ export class Titan {
       this.rig.setHitFlash(this.hitFlash);
     }
 
-    // Delayed chunk-bar catch-up drain on Titan overhead HP bar
+    // Delayed chunk-bar catch-up drain & slow stagger decay if untouched
+    let barDirty = false;
     if (this.alive && this.ghostHp > this.hp) {
       if (this.ghostDelay > 0) {
         this.ghostDelay -= dt;
       } else {
         this.ghostHp = Math.max(this.hp, this.ghostHp - this.maxHp * 0.55 * dt);
-        this.rig.updateHealthBar(
-          this.hp / this.maxHp,
-          this.state === 'stagger' || this.state === 'downed' || this.state === 'knocked_down',
-          this.config.name,
-          this.ghostHp / this.maxHp
-        );
+        barDirty = true;
       }
+    }
+    if (this.alive && this.stagger > 0 && this.state !== 'stagger' && this.state !== 'downed') {
+      if (this.staggerDecayDelay > 0) {
+        this.staggerDecayDelay -= dt;
+      } else {
+        this.stagger = Math.max(0, this.stagger - this.staggerMax * 0.045 * dt);
+        barDirty = true;
+      }
+    }
+    if (barDirty) {
+      this._syncHealthBar();
     }
 
     // Strip previous frame's recoil offset before running base animation (prevents ANY accumulation)
@@ -692,8 +729,23 @@ export class Titan {
           this.root.position.z -= moveStep;
           this.root.position.x += Math.sign(dx) * Math.min(Math.abs(dx), moveStep * 0.65);
         }
-        this.root.position.x = Math.max(-68, Math.min(68, this.root.position.x));
-        this.root.position.z = Math.max(12, Math.min(188, this.root.position.z));
+        // Gentle Titan-to-Titan separation so giants never clip through each other
+        if (context.allTitans) {
+          for (const other of context.allTitans) {
+            if (other === this || !other.alive || other.state === 'grabbed' || other.state === 'thrown') continue;
+            const sepX = this.root.position.x - other.root.position.x;
+            const sepZ = this.root.position.z - other.root.position.z;
+            const sepDist = Math.hypot(sepX, sepZ);
+            const minSep = 18.0;
+            if (sepDist > 0.01 && sepDist < minSep) {
+              const push = ((minSep - sepDist) / minSep) * 6.5 * dt;
+              this.root.position.x += (sepX / sepDist) * push;
+              this.root.position.z += (sepZ / sepDist) * push * 0.4;
+            }
+          }
+        }
+        this.root.position.x = Math.max(-72, Math.min(72, this.root.position.x));
+        this.root.position.z = Math.max(12, Math.min(238, this.root.position.z));
         this._animateWalk(dt, context);
       } else {
         // In attack range

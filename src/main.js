@@ -301,28 +301,26 @@ class TitanDefenseGame {
               this.hud.flashImpact();
               this.hud.vibrate([25, 15, 50]);
               this.hud.spawnFloatingDamage(pos, this.camera, `${shatterDmg} SHATTER!`, true);
-              this.hud.showAlert(
-                `${t.config.name.toUpperCase()} STAGGERED (${t.config.staggerDuration.toFixed(1)}s)!`,
-                2200
-              );
-              this.player.addCameraShake(0.75);
-              this.player.addFovKick(4.5);
-              this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+              this.player.addCameraShake(0.65);
+              this.player.addFovKick(4.2);
+              this.hitstopTimer = Math.max(this.hitstopTimer, 0.05);
             },
-            onBossWeakPointBreak: (t, pos, chipDmg, count, total) => {
+            onTitanStaggered: (t, pos) => {
+              audio.playHeavyImpact();
+              this.hud.spawnFloatingDamage(pos, this.camera, 'STAGGERED!', true);
+              this.player.addCameraShake(0.5);
+              this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+            },
+            onBossWeakPointBreak: (t, pos) => {
               audio.playWeakPointHit();
               this.particles.spawnWeakPointShatter(pos, this.camera.position, impactScale * 0.9);
               this.hud.showHitmarker('shatter');
               this.hud.flashImpact();
               this.hud.vibrate([30, 15, 55]);
-              this.hud.spawnFloatingDamage(pos, this.camera, `BREAK ${count}/${total}!`, true);
-              this.hud.showAlert(
-                `IRON WALL WEAK POINT BROKEN (${count}/${total}) — BREAK 1 MORE TO TOPPLE HIM!`,
-                2800
-              );
-              this.player.addCameraShake(0.8);
-              this.player.addFovKick(4.2);
-              this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+              this.hud.spawnFloatingDamage(pos, this.camera, 'BREAK +STAGGER!', true);
+              this.player.addCameraShake(0.75);
+              this.player.addFovKick(4.0);
+              this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
             },
             onBossDowned: (t, pos) => {
               audio.playWeakPointHit();
@@ -798,9 +796,20 @@ class TitanDefenseGame {
 
       // Massive knockback away from Bone Titan & wall (reduced on colossal Iron Wall boss)
       const knock = (isSlam ? 18 : 12) * (titan.isIronWall ? 0.3 : 1.0);
-      titan.root.position.x = Math.max(-64, Math.min(64, titan.root.position.x + dir.x * knock));
-      titan.root.position.z = Math.min(182, titan.root.position.z + Math.max(2, dir.z * knock));
-      titan.triggerStagger();
+      titan.root.position.x = Math.max(-68, Math.min(68, titan.root.position.x + dir.x * knock));
+      titan.root.position.z = Math.min(232, titan.root.position.z + Math.max(2, dir.z * knock));
+      titan.addStagger(
+        titan.staggerMax * (isSlam ? 0.72 : 0.48),
+        {
+          onTitanStaggered: (t, pos) => this.hud.spawnFloatingDamage(pos, this.camera, 'STAGGERED!', true),
+          onBossDowned: (t, pos) => {
+            audio.playHeavyImpact();
+            this.particles.spawnTitanCollapseImpact(t.root.position.clone(), 2.8);
+            this.hud.spawnFloatingDamage(pos, this.camera, 'KNEES DAMAGED!', true);
+          },
+        },
+        impactPos
+      );
 
       this.particles.spawnBonePunchBurst(impactPos, this.camera.position, isSlam);
 

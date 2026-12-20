@@ -232,31 +232,38 @@ function createSkinnedTitanRig(titanId, config) {
   wpHitbox.userData = { titanId, partName: 'weakPoint', isWeakPoint: true };
   wpInner.add(wpHitbox);
 
-  // Floating Health Bar above Titan head
+  // Floating Health + Stagger Bar above Titan head
   const hpCanvas = document.createElement('canvas');
   hpCanvas.width = 256;
-  hpCanvas.height = 48;
+  hpCanvas.height = 58;
   const hpCtx = hpCanvas.getContext('2d');
   const hpTex = new THREE.CanvasTexture(hpCanvas);
   const hpSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, depthTest: false }));
-  hpSprite.position.set(0, config.height + 3.2, 0);
-  hpSprite.scale.set(9.5 * Math.sqrt(s), 1.8 * Math.sqrt(s), 1);
+  hpSprite.position.set(0, config.height + 3.4, 0);
+  hpSprite.scale.set(9.5 * Math.sqrt(s), 2.15 * Math.sqrt(s), 1);
   hpSprite.renderOrder = 10;
   root.add(hpSprite);
 
-  function updateHealthBar(ratio, isStaggered, name, ghostRatio = ratio) {
-    hpCtx.clearRect(0, 0, 256, 48);
-    hpCtx.font = 'bold 17px sans-serif';
+  function updateHealthBar(ratio, isStaggered, name, ghostRatio = ratio, staggerRatio = 0) {
+    hpCtx.clearRect(0, 0, 256, 58);
+    hpCtx.font = 'bold 16px sans-serif';
     hpCtx.textAlign = 'center';
     hpCtx.fillStyle = isStaggered ? '#ffd447' : '#f4eee6';
-    hpCtx.fillText(isStaggered ? `${name.toUpperCase()} [STAGGERED]` : name.toUpperCase(), 128, 17);
+    hpCtx.fillText(isStaggered ? `${name.toUpperCase()} [STAGGERED]` : name.toUpperCase(), 128, 16);
+    // HP bar
     hpCtx.fillStyle = 'rgba(15, 12, 10, 0.86)';
-    hpCtx.fillRect(14, 24, 228, 17);
+    hpCtx.fillRect(14, 22, 228, 15);
     const ghostW = Math.max(0, Math.round(222 * Math.max(ratio, ghostRatio)));
     hpCtx.fillStyle = '#fff0b3';
-    hpCtx.fillRect(17, 27, ghostW, 11);
+    hpCtx.fillRect(17, 25, ghostW, 9);
     hpCtx.fillStyle = isStaggered ? '#ffbe2e' : '#e03c2f';
-    hpCtx.fillRect(17, 27, Math.max(0, Math.round(222 * ratio)), 11);
+    hpCtx.fillRect(17, 25, Math.max(0, Math.round(222 * ratio)), 9);
+    // Stagger bar underneath HP
+    hpCtx.fillStyle = 'rgba(15, 12, 10, 0.86)';
+    hpCtx.fillRect(14, 40, 228, 10);
+    const stagW = Math.max(0, Math.min(222, Math.round(222 * (isStaggered ? 1 : staggerRatio))));
+    hpCtx.fillStyle = isStaggered ? '#fff08a' : '#f5b82e';
+    hpCtx.fillRect(17, 42, stagW, 6);
     hpTex.needsUpdate = true;
   }
 
@@ -917,33 +924,38 @@ export function createTitanRig(titanId, config) {
   wpHitbox.userData = { titanId, partName: 'weakPoint', isWeakPoint: true };
   wpGroup.add(wpHitbox);
 
-  // Floating Health Bar above Titan head
+  // Floating Health + Stagger Bar above Titan head
   const hpCanvas = document.createElement('canvas');
   hpCanvas.width = 256;
-  hpCanvas.height = 48;
+  hpCanvas.height = 58;
   const hpCtx = hpCanvas.getContext('2d');
   const hpTex = new THREE.CanvasTexture(hpCanvas);
   const hpSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, depthTest: false }));
-  hpSprite.position.set(0, config.height + 3.2, 0);
-  hpSprite.scale.set(9.5 * Math.sqrt(s), 1.8 * Math.sqrt(s), 1);
+  hpSprite.position.set(0, config.height + 3.4, 0);
+  hpSprite.scale.set(9.5 * Math.sqrt(s), 2.15 * Math.sqrt(s), 1);
   hpSprite.renderOrder = 10;
   root.add(hpSprite);
 
-  function updateHealthBar(ratio, isStaggered, name, ghostRatio = ratio) {
-    hpCtx.clearRect(0, 0, 256, 48);
-    hpCtx.font = 'bold 17px sans-serif';
+  function updateHealthBar(ratio, isStaggered, name, ghostRatio = ratio, staggerRatio = 0) {
+    hpCtx.clearRect(0, 0, 256, 58);
+    hpCtx.font = 'bold 16px sans-serif';
     hpCtx.textAlign = 'center';
     hpCtx.fillStyle = isStaggered ? '#ffd447' : '#f4eee6';
-    hpCtx.fillText(isStaggered ? `${name.toUpperCase()} [STAGGERED]` : name.toUpperCase(), 128, 17);
+    hpCtx.fillText(isStaggered ? `${name.toUpperCase()} [STAGGERED]` : name.toUpperCase(), 128, 16);
+    // HP bar
     hpCtx.fillStyle = 'rgba(15, 12, 10, 0.86)';
-    hpCtx.fillRect(14, 24, 228, 17);
-    // Delayed trailing chunk bar (shows big chunks of damage melting off)
+    hpCtx.fillRect(14, 22, 228, 15);
     const ghostW = Math.max(0, Math.round(222 * Math.max(ratio, ghostRatio)));
     hpCtx.fillStyle = '#fff0b3';
-    hpCtx.fillRect(17, 27, ghostW, 11);
-    // Actual health bar
+    hpCtx.fillRect(17, 25, ghostW, 9);
     hpCtx.fillStyle = isStaggered ? '#ffbe2e' : '#e03c2f';
-    hpCtx.fillRect(17, 27, Math.max(0, Math.round(222 * ratio)), 11);
+    hpCtx.fillRect(17, 25, Math.max(0, Math.round(222 * ratio)), 9);
+    // Stagger bar underneath HP
+    hpCtx.fillStyle = 'rgba(15, 12, 10, 0.86)';
+    hpCtx.fillRect(14, 40, 228, 10);
+    const stagW = Math.max(0, Math.min(222, Math.round(222 * (isStaggered ? 1 : staggerRatio))));
+    hpCtx.fillStyle = isStaggered ? '#fff08a' : '#f5b82e';
+    hpCtx.fillRect(17, 42, stagW, 6);
     hpTex.needsUpdate = true;
   }
 
