@@ -271,12 +271,12 @@ export function createWallTown(scene) {
   }
 
   // Towering "Titan Trees" — colossal Attack-on-Titan giant forest with clear aerial swing corridors!
-  // Slender trunks & towering height (~44m–64m on Day 1) keep the central road & approaching Titans clearly visible.
+  // 24 well-spaced towering trees (~44m–64m on Day 1) keep FPS buttery smooth while giving rich swing routes.
   const treePlacements = [];
-  // Inner swing-corridor Titan Trees flanking the approach road (|x| >= 22, z >= 32)
-  for (let z = 34; z <= 178; z += 28) {
+  // 12 inner swing-corridor Titan Trees flanking the approach road (|x| >= 24, z >= 36)
+  for (let z = 38; z <= 178; z += 28) {
     for (const side of [-1, 1]) {
-      const tx = side * (22 + rand() * 14);
+      const tx = side * (24 + rand() * 14);
       const tz = z + (rand() - 0.5) * 10;
       treePlacements.push({
         x: tx,
@@ -287,15 +287,15 @@ export function createWallTown(scene) {
       });
     }
   }
-  // Outer forest of colossal Titan Trees across the valley
-  for (let i = 0; i < 42; i++) {
-    const tx = (rand() - 0.5) * 215;
-    const tz = 34 + rand() * 160;
-    if (Math.abs(tx) < 34) continue;
+  // 12 outer valley Titan Trees framing the horizon
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const tx = side * (46 + rand() * 48);
+    const tz = 38 + rand() * 145;
     treePlacements.push({
       x: tx,
       z: tz,
-      scale: 14.0 + rand() * 5.5,
+      scale: 14.0 + rand() * 5.0,
       rotY: rand() * Math.PI * 2,
       variant: Math.floor(rand() * 3),
     });
@@ -316,13 +316,18 @@ export function createWallTown(scene) {
         rockGlb.position.set(rp.x, -0.08, rp.z);
         rockGlb.rotation.y = rp.rotY;
         rockGlb.scale.set(rp.scale, rp.scale * (0.85 + (rp.variant % 2) * 0.2), rp.scale);
+        rockGlb.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = false;
+            o.receiveShadow = true;
+          }
+        });
         envPropsGroup.add(rockGlb);
       } else {
         const s = rp.scale * 0.5;
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
         rock.position.set(rp.x, s * 0.45, rp.z);
         rock.rotation.set(rp.rotY, rp.rotY * 0.7, rp.rotY * 0.3);
-        rock.castShadow = true;
         rock.receiveShadow = true;
         envPropsGroup.add(rock);
       }
@@ -335,8 +340,14 @@ export function createWallTown(scene) {
       if (treeGlb) {
         treeGlb.position.set(tp.x, 0, tp.z);
         treeGlb.rotation.y = tp.rotY;
-        // Sleek towering proportions (narrower canopy footprint, massive vertical height!)
-        treeGlb.scale.set(effScale * 0.66, effScale, effScale * 0.66);
+        // Sleek towering proportions; disable shadow casting on huge foliage to prevent WebGL stall
+        treeGlb.scale.set(effScale * 0.62, effScale, effScale * 0.62);
+        treeGlb.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = false;
+            o.receiveShadow = false;
+          }
+        });
         envPropsGroup.add(treeGlb);
         node = treeGlb;
       } else {
@@ -347,9 +358,8 @@ export function createWallTown(scene) {
         tree.add(trunk);
         const cone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.25, 7), foliageMat);
         cone.position.y = 2.05;
-        cone.castShadow = true;
         tree.add(cone);
-        tree.scale.set(effScale * 0.66, effScale, effScale * 0.66);
+        tree.scale.set(effScale * 0.62, effScale, effScale * 0.62);
         envPropsGroup.add(tree);
         node = tree;
       }

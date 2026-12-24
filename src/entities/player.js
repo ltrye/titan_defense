@@ -109,6 +109,9 @@ export class PlayerController {
 
     this.rig.root.add(suitGroup);
     this._odmGearGroup = suitGroup;
+    if (this.rig.rifleGroup) {
+      this.rig.rifleGroup.visible = false;
+    }
   }
 
   _createCableAndReticle() {
@@ -272,6 +275,10 @@ export class PlayerController {
     this.cameraShake = 0;
     this._cableLine.visible = false;
     this._anchorReticle.visible = false;
+
+    // Immediately snap camera behind player on reset so Play never lingers on the Title Showcase angle
+    this.camera.position.set(0.85, this.wallHeight + 2.15, -3.8);
+    this.camera.lookAt(0, this.wallHeight + 1.5, 45);
   }
 
   rebuildRig() {
@@ -589,12 +596,9 @@ export class PlayerController {
       this.rig.root.rotation.x = THREE.MathUtils.lerp(this.rig.root.rotation.x, 0, Math.min(1, dt * 12));
     }
 
-    this.rig.animate(dt, {
-      moveSpeed,
-      aimPitch: this.pitch,
-      isFiring: this.slashAnimTimer > 0,
-      recoilKick: 0,
-    });
+    if (this.rig.updateAnim) {
+      this.rig.updateAnim(dt, moveSpeed, this.pitch);
+    }
 
     // Update live Grapple Cable & 3D Anchor Lock Reticle
     if (this.isGrappling) {

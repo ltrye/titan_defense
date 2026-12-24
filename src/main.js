@@ -145,9 +145,18 @@ class TitanDefenseGame {
 
   _bindUI() {
     this.hud.el.btnStart.addEventListener('click', async () => {
+      if (this._startingRun) return;
+      this._startingRun = true;
       audio.unlock();
-      await this.assetsPromise;
-      this.startNewRun();
+      const origLabel = this.hud.el.btnStart.textContent;
+      this.hud.el.btnStart.textContent = 'LOADING TITAN MODELS...';
+      try {
+        await this.assetsPromise;
+        this.startNewRun();
+      } finally {
+        this.hud.el.btnStart.textContent = origLabel;
+        this._startingRun = false;
+      }
     });
 
     this.hud.el.btnResume.addEventListener('click', () => {

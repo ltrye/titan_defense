@@ -205,25 +205,33 @@ export function cloneTitanModel(type = 'attack') {
     }
   });
 
-  // Measure actual visible geometry bounds in bind pose (handles rock_titan.glb minY=-1.1 etc.)
-  model.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  model.traverse((o) => {
-    if (o.isMesh && o.visible) {
-      box.expandByObject(o);
-    }
-  });
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  const rawHeight = Math.max(0.1, size.y || 10);
-  const minY = Number.isFinite(box.min.y) ? box.min.y : 0;
+  // Measure & cache bounds ONCE per GLB (avoids expensive CPU SkinnedMesh bounding box recompute on every spawn!)
+  if (!gltf._cachedBounds) {
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    model.traverse((o) => {
+      if (o.isMesh && o.visible && o.geometry) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        if (o.geometry.boundingBox) {
+          const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+          box.union(b);
+        }
+      }
+    });
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    gltf._cachedBounds = {
+      rawHeight: Math.max(0.1, size.y || 10),
+      minY: Number.isFinite(box.min.y) ? box.min.y : 0,
+    };
+  }
 
   return {
     model,
     materials,
     animations: gltf.animations || [],
-    rawHeight,
-    minY,
+    rawHeight: gltf._cachedBounds.rawHeight,
+    minY: gltf._cachedBounds.minY,
   };
 }
 
