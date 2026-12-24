@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TITAN_RAGE } from '../config/constants.js';
-import { getTitanMaterialSet } from '../engine/textures.js';
+import { getTitanMaterialSet, getBoneArmorMaterial } from '../engine/textures.js';
 import { cloneTitanModel } from '../engine/modelLoader.js';
 import { resolveHumanoidBones, createModelSpaceBoneController } from './bonePoseHelper.js';
 
@@ -30,21 +30,8 @@ function createColossalBoneTitanRig(height) {
   const bones = resolveHumanoidBones(model);
   const boneCtrl = createModelSpaceBoneController(root, bones);
 
-  const boneMat = new THREE.MeshStandardMaterial({
-    color: 0xf0e7d5,
-    roughness: 0.34,
-    metalness: 0.14,
-    emissive: new THREE.Color(0x3a2410),
-    emissiveIntensity: 0.25,
-  });
-
-  const boneGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xfff6e0,
-    roughness: 0.26,
-    metalness: 0.22,
-    emissive: new THREE.Color(0xff9c2a),
-    emissiveIntensity: 0.45,
-  });
+  const boneMat = getBoneArmorMaterial(false);
+  const boneGlowMat = getBoneArmorMaterial(true);
 
   root.updateMatrixWorld(true);
 

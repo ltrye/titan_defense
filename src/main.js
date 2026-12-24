@@ -988,9 +988,9 @@ class TitanDefenseGame {
     const nextSizeScale = getTitanSizeScaleForDay(nextDay);
 
     const renderShop = () => {
-      // Sample height-gap damage multiplier against a standard Attack Titan (34.3m base) on nextDay
-      const baseAttackH = 34.3;
-      const extraGap = (baseAttackH * nextSizeScale - this.state.wallHeight) - (baseAttackH - WORLD.WALL_HEIGHT);
+      // Sample height-gap damage multiplier against a colossal Wall Titan (64m base) on nextDay
+      const baseWallTitanH = 64.0;
+      const extraGap = (baseWallTitanH * nextSizeScale - this.state.wallHeight) - (baseWallTitanH - WORLD.WALL_HEIGHT);
       const sampleGapMult = Math.max(0.65, 1.0 + extraGap * 0.032);
 
       this.hud.showShop(

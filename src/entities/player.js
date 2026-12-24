@@ -63,16 +63,18 @@ export class PlayerController {
     suitGroup.name = 'OdmSuitGear';
 
     const canisterMat = new THREE.MeshStandardMaterial({
-      color: 0x3b444f,
-      metalness: 0.72,
-      roughness: 0.35,
+      color: 0x38404b,
+      metalness: 0.82,
+      roughness: 0.34,
+      envMapIntensity: 1.25,
     });
     this._bladeGlowMat = new THREE.MeshStandardMaterial({
-      color: 0xeef8ff,
-      metalness: 0.9,
-      roughness: 0.14,
+      color: 0xe6f0f8,
+      metalness: 0.94,
+      roughness: 0.16,
       emissive: new THREE.Color(0x38b6ff),
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.22,
+      envMapIntensity: 1.5,
     });
 
     // Dual hip ODM gas & winch canisters
@@ -527,10 +529,10 @@ export class PlayerController {
       this.onGround = false;
     }
 
-    // 2x wider & 2x longer playable valley bounds
-    pos.x = Math.max(-210, Math.min(210, pos.x));
-    pos.z = Math.max(-2.5, Math.min(430, pos.z));
-    pos.y = Math.min(210, pos.y);
+    // Sweeping wide megawall & massive sunlit valley bounds
+    pos.x = Math.max(-240, Math.min(240, pos.x));
+    pos.z = Math.max(-4.2, Math.min(460, pos.z));
+    pos.y = Math.min(230, pos.y);
 
     // ── Chargeable Twin-Blade Slash (Hold LMB up to 1.0s to charge, release to unleash; 1.0s cooldown) ──
     const slashHeld = isActive && (this.isFiring || Boolean(touchInput?.isFiring));

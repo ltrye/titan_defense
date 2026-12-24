@@ -23,25 +23,18 @@ export class WaveManager {
     this.spawnTimer = 0.8;
     this.isBossDay = day % 5 === 0;
 
-    // Every 5th day: ONLY 1 Boss Titan spawns deep inside The Mist!
+    // Every 5th day: ONLY 1 Boss Titan (Iron Wall) spawns deep inside The Mist!
     if (this.isBossDay) {
       this.spawnQueue = ['iron_wall'];
       this.spawnTimer = 0.7;
     } else if (day === 1) {
-      // Day 1 introduces all 3 archetypes emerging cleanly from The Mist
-      this.spawnQueue = ['attack', 'rock', 'attack', 'wall'];
+      // Day 1: colossal Wall Titans emerging across the wide misty valley
+      this.spawnQueue = ['wall', 'wall', 'wall'];
     } else {
-      // Much slower count growth: ~4 on Day 1 -> ~6 on Day 10 -> ~8 on Day 20 (zero clutter!)
-      const total = Math.round(4 + (day - 1) * 0.215);
+      // Deliberate colossal wave pacing: ~3 on Day 1 -> ~5 on Day 10 -> ~7 on Day 20 (zero clutter!)
+      const total = Math.round(3 + (day - 1) * 0.21);
       for (let i = 0; i < total; i++) {
-        const r = Math.random();
-        if (r < 0.44) this.spawnQueue.push('attack');
-        else if (r < 0.74) this.spawnQueue.push('rock');
-        else this.spawnQueue.push('wall');
-      }
-      // Guarantee at least one Wall Titan per day
-      if (!this.spawnQueue.includes('wall')) {
-        this.spawnQueue[Math.floor(this.spawnQueue.length / 2)] = 'wall';
+        this.spawnQueue.push('wall');
       }
     }
 
@@ -60,8 +53,8 @@ export class WaveManager {
   update(dt, activeTitans, onSpawnAlert) {
     if (this.spawnQueue.length === 0) return;
 
-    // Strict concurrent cap (2-4 max) so Titans emerge cleanly from The Mist without clutter/clipping
-    const maxConcurrent = Math.min(4, 2 + Math.floor((this.day - 1) / 6));
+    // Strict concurrent cap (2-4 max) so Colossal Wall Titans march cleanly out of The Mist
+    const maxConcurrent = Math.min(4, 2 + Math.floor((this.day - 1) / 5));
     const aliveCount = activeTitans.filter((t) => t.alive).length;
     if (aliveCount >= maxConcurrent) return;
 
@@ -82,16 +75,16 @@ export class WaveManager {
         baseHeight: cfg.height,
         height: cfg.height * sizeScale,
         weakPointRadius: cfg.weakPointRadius * Math.pow(sizeScale, 0.72),
-        mass: (cfg.mass || 1.2) * Math.pow(sizeScale, 0.5),
+        mass: (cfg.mass || 2.8) * Math.pow(sizeScale, 0.5),
       };
 
-      // Pick a well-spaced X position inside The Mist (2x wider map)
+      // Wide dramatic horizon spread across the massive valley inside The Mist
       let spawnX = 0;
       if (!cfg.isBoss) {
-        const rangeX = typeKey === 'wall' ? 56 : 176;
+        const rangeX = 220;
         let bestX = (Math.random() - 0.5) * rangeX;
         let bestMinDist = -1;
-        for (let attempt = 0; attempt < 8; attempt++) {
+        for (let attempt = 0; attempt < 10; attempt++) {
           const candX = (Math.random() - 0.5) * rangeX;
           let minDist = Infinity;
           for (const other of activeTitans) {
@@ -102,13 +95,13 @@ export class WaveManager {
             bestMinDist = minDist;
             bestX = candX;
           }
-          if (minDist >= 34) break;
+          if (minDist >= 56) break;
         }
         spawnX = bestX;
       }
 
       const spawnZ = cfg.isBoss
-        ? 420
+        ? 445
         : WORLD.SPAWN_Z_MIN + Math.random() * (WORLD.SPAWN_Z_MAX - WORLD.SPAWN_Z_MIN);
 
       const titan = new Titan(
@@ -121,7 +114,7 @@ export class WaveManager {
 
       if (cfg.isBoss) {
         onSpawnAlert?.(`BOSS DAY ${this.day} — ${cfg.name.toUpperCase()} EMERGES FROM THE MIST!`, true);
-      } else if (typeKey === 'wall') {
+      } else {
         onSpawnAlert?.('COLOSSAL WALL TITAN EMERGING FROM THE MIST!', false);
       }
 

@@ -677,9 +677,14 @@ export class Titan {
       return;
     }
 
-    // ── TARGETING: Attack Titan & Rock Titan target active Bone Titan during Titan Rage! ──
-    const targetBoneTitan =
-      Boolean(context.boneTitanPos) && (this.type === 'attack' || this.type === 'rock');
+    // ── TARGETING: Colossal Wall Titans clash with an active Bone Titan if within melee proximity ──
+    const distToBone = context.boneTitanPos
+      ? Math.hypot(
+          context.boneTitanPos.x - this.root.position.x,
+          context.boneTitanPos.z - this.root.position.z
+        )
+      : Infinity;
+    const targetBoneTitan = Boolean(context.boneTitanPos) && !this.isIronWall && distToBone < 68;
 
     let targetX = this.targetX;
     let targetZ = this.stopZ;
@@ -687,13 +692,6 @@ export class Titan {
     if (targetBoneTitan) {
       targetX = context.boneTitanPos.x;
       targetZ = context.boneTitanPos.z;
-    } else if (this.config.targetType === 'squad') {
-      this.targetX = lerp(this.targetX, context.playerX, dt * 0.55);
-      this.targetX = Math.max(
-        -WORLD.WALL_WALK_X_LIMIT + 4,
-        Math.min(WORLD.WALL_WALK_X_LIMIT - 4, this.targetX)
-      );
-      targetX = this.targetX;
     } else if (this.config.targetType === 'gate') {
       this.targetX = 0;
       targetX = 0;
@@ -718,9 +716,7 @@ export class Titan {
     );
 
     const inAttackRange = targetBoneTitan
-      ? this.type === 'attack'
-        ? distToTarget <= 22.5
-        : distToTarget <= this.config.attackRange
+      ? distToTarget <= 30.0
       : this.root.position.z <= this.stopZ + 0.5;
 
     if (this.state === 'move') {
@@ -740,7 +736,7 @@ export class Titan {
             const sepX = this.root.position.x - other.root.position.x;
             const sepZ = this.root.position.z - other.root.position.z;
             const sepDist = Math.hypot(sepX, sepZ);
-            const minSep = 18.0;
+            const minSep = 26.0;
             if (sepDist > 0.01 && sepDist < minSep) {
               const push = ((minSep - sepDist) / minSep) * 6.5 * dt;
               this.root.position.x += (sepX / sepDist) * push;
@@ -748,8 +744,8 @@ export class Titan {
             }
           }
         }
-        this.root.position.x = Math.max(-185, Math.min(185, this.root.position.x));
-        this.root.position.z = Math.max(12, Math.min(475, this.root.position.z));
+        this.root.position.x = Math.max(-210, Math.min(210, this.root.position.x));
+        this.root.position.z = Math.max(14, Math.min(490, this.root.position.z));
         this._animateWalk(dt, context);
       } else {
         // In attack range
@@ -758,9 +754,6 @@ export class Titan {
         if (this.attackCooldown <= 0) {
           this.state = 'windup';
           this.stateTimer = 0;
-          if (this.rig.heldBoulder) {
-            this.rig.heldBoulder.visible = true;
-          }
         }
       }
     } else if (this.state === 'windup') {
@@ -799,63 +792,31 @@ export class Titan {
     const heightMult = this.getHeightGapDamageMult(wallHeight);
     const scaledDamage = Math.max(1, Math.round(this.config.damage * heightMult));
 
-    if (this.type === 'wall' || this.isIronWall) {
-      // Slam the Main Gate
-      const gateImpactY = (WORLD.GATE_HEIGHT * (wallHeight / WORLD.WALL_HEIGHT)) * 0.5;
-      context.onGateSlam(
-        scaledDamage,
-        new THREE.Vector3(this.root.position.x * 0.4, gateImpactY, WORLD.WALL_DEPTH / 2 + 1)
+    if (context.boneTitanPos && !this.isIronWall) {
+      const dist = Math.hypot(
+        context.boneTitanPos.x - this.root.position.x,
+        context.boneTitanPos.z - this.root.position.z
       );
-    } else if (this.type === 'attack') {
-      // Target Bone Titan if transformed and nearby; otherwise swipe wall soldiers
-      if (context.boneTitanPos) {
-        const dist = Math.hypot(
-          context.boneTitanPos.x - this.root.position.x,
-          context.boneTitanPos.z - this.root.position.z
+      if (dist <= 34) {
+        context.onBoneTitanHit?.(
+          'wall',
+          context.boneTitanPos.clone().add(new THREE.Vector3(0, 28, 0))
         );
-        if (dist <= 27) {
-          context.onBoneTitanHit?.(
-            'attack',
-            context.boneTitanPos.clone().add(new THREE.Vector3(0, 22, 0))
-          );
-        }
         return;
       }
-      if (this.root.position.z <= this.stopZ + 8) {
-        context.onSquadHit(
-          scaledDamage,
-          new THREE.Vector3(this.root.position.x, wallHeight + 1.2, 1.5),
-          'Attack Titan swipe!'
-        );
-      }
-    } else if (this.type === 'rock') {
-      // Hurl boulder from right hand toward Bone Titan (during Titan Rage) or wall soldiers
-      const startPos = new THREE.Vector3();
-      this.rig.anchors.rightHand.getWorldPosition(startPos);
-      if (this.rig.heldBoulder) {
-        this.rig.heldBoulder.visible = false;
-      }
-      if (context.boneTitanPos) {
-        const targetPos = new THREE.Vector3(
-          context.boneTitanPos.x + (Math.random() - 0.5) * 6,
-          context.boneTitanHeight * 0.52,
-          context.boneTitanPos.z + (Math.random() - 0.5) * 6
-        );
-        context.onThrowRock(startPos, targetPos, scaledDamage, 'bone_titan');
-      } else {
-        const targetPos = new THREE.Vector3(
-          context.playerX + (Math.random() - 0.5) * 14,
-          wallHeight + 1.2,
-          0.5
-        );
-        context.onThrowRock(startPos, targetPos, scaledDamage, 'wall');
-      }
     }
+
+    // Slam the Main Gate
+    const gateImpactY = (WORLD.GATE_HEIGHT * (wallHeight / WORLD.WALL_HEIGHT)) * 0.5;
+    context.onGateSlam(
+      scaledDamage,
+      new THREE.Vector3(this.root.position.x * 0.4, gateImpactY, WORLD.WALL_DEPTH / 2 + 1)
+    );
   }
 
   _animateWalk(dt, context) {
     // Slower stride cadence for colossal giants sells massive rigid inertia & weight
-    const strideRate = this.isIronWall ? 1.15 : this.type === 'attack' ? 4.6 : this.type === 'wall' ? 1.65 : 3.0;
+    const strideRate = this.isIronWall ? 1.1 : 1.55;
     const prevSin = Math.sin(this.animTime);
     this.animTime += dt * strideRate;
     const curSin = Math.sin(this.animTime);
