@@ -100,6 +100,31 @@
           </div>
         </div>
 
+        <!-- Titan Research Team Weak-Point Intel Dialog (Bottom-Left) -->
+        <div id="research-dialog" class="research-dialog hidden">
+          <div class="research-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+              <path d="M16 4l2-1.5" />
+              <path d="M18 7h2.5" />
+            </svg>
+          </div>
+          <div class="research-body">
+            <div class="research-header">
+              <span class="research-dot"></span>
+              <span class="research-sender">TITAN RESEARCH TEAM</span>
+              <span id="research-timer" class="research-timer">9.0s</span>
+            </div>
+            <div id="research-text" class="research-text">
+              Captain, weak point found on <b>Left Leg</b>!
+            </div>
+            <div class="research-bar-track">
+              <div id="research-bar-fill" class="research-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- Bottom-Right Round Skill Icons (Slash + Titan Rage) -->
         <div id="skill-dock" class="skill-dock">
           <div id="skill-slash-btn" class="skill-orb skill-slash" title="Twin-Blade Slash (Tap or Hold 1s to Charge)">
@@ -171,18 +196,18 @@
             Injected with Titan blood in a forbidden experiment, you are the sole survivor carrying
             dormant Titan power. Every dawn, a strange mutation forces every Titan species—enemies
             from The Mist and your own <b>Bone Titan</b> form—to grow larger. Swing across the
-            towering <b>God Pillars</b> erected by the Garrison, sever weak points with twin blades,
-            and unleash Titan Rage to hold the Wall.
+            towering <b>God Pillars</b> erected by the Garrison, climb directly onto colossal Titans,
+            and sever weak points flagged by the Titan Research Team.
           </p>
 
           <div class="intel-grid">
             <div class="intel-item">
-              <div class="intel-name attack-color">ODM GRAPPLE SUIT</div>
-              <div class="intel-desc">Hold <b>RMB / E</b> to anchor onto <b>God Pillars</b> &amp; swing. Press <b>SPACE</b> for Gas Boost.</div>
+              <div class="intel-name attack-color">ODM SUIT &amp; TITAN CLIMBING</div>
+              <div class="intel-desc">Hold <b>RMB / E</b> to grapple <b>God Pillars</b> or Titans. Touch a Titan to stick &amp; crawl with <b>WASD</b>.</div>
             </div>
             <div class="intel-item">
               <div class="intel-name wall-color">CHARGED TWIN-BLADE SLASH</div>
-              <div class="intel-desc">Tap or hold <b>LMB</b> (up to 1s) to unleash a devastating spinning slash!</div>
+              <div class="intel-desc">Tap or hold <b>LMB</b> (up to 1s) anytime—even while clinging—to sever glowing weak points!</div>
             </div>
             <div class="intel-item">
               <div class="intel-name rock-color">BONE TITAN RAGE</div>
@@ -200,11 +225,11 @@
           <div class="eyebrow">SETTINGS &amp; CONTROLS</div>
           <h2>PAUSED</h2>
           <div class="keymap-grid">
-            <div class="keymap-row"><span class="keymap-key">WASD</span><span class="keymap-desc">Move / Steer Aerial Swing</span></div>
-            <div class="keymap-row"><span class="keymap-key">LMB</span><span class="keymap-desc">Slash (Hold 1s to Charge) / Bone Punch</span></div>
+            <div class="keymap-row"><span class="keymap-key">WASD</span><span class="keymap-desc">Move / Crawl on Titan / Steer Swing</span></div>
+            <div class="keymap-row"><span class="keymap-key">LMB</span><span class="keymap-desc">Slash Anytime (Hold 1s to Charge) / Punch</span></div>
             <div class="keymap-row"><span class="keymap-key">RMB / E</span><span class="keymap-desc">Hold to Grapple God Pillars &amp; Titans</span></div>
-            <div class="keymap-row"><span class="keymap-key">SPACE</span><span class="keymap-desc">Jump / Mid-Air ODM Gas Boost</span></div>
-            <div class="keymap-row"><span class="keymap-key">SHIFT</span><span class="keymap-desc">Fast Winch Reel-In</span></div>
+            <div class="keymap-row"><span class="keymap-key">SPACE</span><span class="keymap-desc">Jump / Kick Off Titan / Gas Boost</span></div>
+            <div class="keymap-row"><span class="keymap-key">SHIFT</span><span class="keymap-desc">Fast Climb / Fast Winch Reel-In</span></div>
             <div class="keymap-row"><span class="keymap-key">Q</span><span class="keymap-desc">Activate Bone Titan Rage (at 100%)</span></div>
             <div class="keymap-row"><span class="keymap-key">F / RMB</span><span class="keymap-desc">Bone Titan Skill 1: Grab &amp; Throw</span></div>
             <div class="keymap-row"><span class="keymap-key">ESC</span><span class="keymap-desc">Open / Close Settings</span></div>

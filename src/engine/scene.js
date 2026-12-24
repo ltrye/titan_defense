@@ -84,7 +84,7 @@ export function createSceneContext(canvas) {
     60,
     window.innerWidth / window.innerHeight,
     0.25,
-    1800
+    2200
   );
 
   // Sun direction: high-right-forward daylight (mirrors reference image sun & dramatic valley relief)
@@ -96,7 +96,7 @@ export function createSceneContext(canvas) {
   scene.environmentIntensity = 0.88;
 
   // Bright Daytime Blue Sky Dome with solar disc & Mie horizon scattering
-  const skyGeo = new THREE.SphereGeometry(1480, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(1850, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,

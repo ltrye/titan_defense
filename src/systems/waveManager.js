@@ -20,22 +20,34 @@ export class WaveManager {
   startDay(day) {
     this.day = day;
     this.spawnQueue = [];
-    this.spawnTimer = 0.8;
+    this.spawnTimer = 0.7;
     this.isBossDay = day % 5 === 0;
 
-    // Every 5th day: ONLY 1 Boss Titan (Iron Wall) spawns deep inside The Mist!
+    // Every 5th day: ONLY 1 colossal Iron Wall Boss emerges from The Mist
     if (this.isBossDay) {
-      this.spawnQueue = ['iron_wall'];
+      this.spawnQueue = [{ type: 'iron_wall', laneX: 0, spawnX: 0 }];
       this.spawnTimer = 0.7;
-    } else if (day === 1) {
-      // Day 1: colossal Wall Titans emerging across the wide misty valley
-      this.spawnQueue = ['wall', 'wall', 'wall'];
     } else {
-      // Deliberate colossal wave pacing: ~3 on Day 1 -> ~5 on Day 10 -> ~7 on Day 20 (zero clutter!)
-      const total = Math.round(3 + (day - 1) * 0.21);
+      // Fewer, much more imposing Titans: 2 on Days 1-3, 3 on Days 4-7, up to 4-5 on very late days
+      const total = Math.min(5, 2 + Math.floor((day - 1) / 3));
+      // Build evenly spaced wide horizontal lanes across [-145, +145] so Titans NEVER walk single-file!
+      const span = total === 2 ? 190 : 280;
+      const lanes = [];
       for (let i = 0; i < total; i++) {
-        this.spawnQueue.push('wall');
+        const frac = total === 1 ? 0.5 : i / (total - 1);
+        const baseX = (frac - 0.5) * span;
+        const jitter = (Math.random() - 0.5) * 18;
+        const spawnX = Math.max(-165, Math.min(165, baseX + jitter));
+        // Each Titan marches down its own dedicated wide lane toward the long 320m megawall!
+        const laneX = Math.max(-128, Math.min(128, spawnX * 0.82));
+        lanes.push({ type: 'wall', spawnX, laneX });
       }
+      // Shuffle spawn order so flanks & center emerge unpredictably while keeping wide even spacing
+      for (let i = lanes.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+      }
+      this.spawnQueue = lanes;
     }
 
     this.totalInDay = this.spawnQueue.length;
@@ -53,55 +65,64 @@ export class WaveManager {
   update(dt, activeTitans, onSpawnAlert) {
     if (this.spawnQueue.length === 0) return;
 
-    // Strict concurrent cap (2-4 max) so Colossal Wall Titans march cleanly out of The Mist
-    const maxConcurrent = Math.min(4, 2 + Math.floor((this.day - 1) / 5));
+    // Fewer concurrent colossal giants (2 early, max 3 later) for clean epic spacing
+    const maxConcurrent = this.day >= 4 ? 3 : 2;
     const aliveCount = activeTitans.filter((t) => t.alive).length;
     if (aliveCount >= maxConcurrent) return;
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      const typeKey = this.spawnQueue.shift();
+      const nextEntry = this.spawnQueue.shift();
+      const typeKey = typeof nextEntry === 'string' ? nextEntry : nextEntry.type;
       const cfg = TITAN_TYPES[typeKey];
 
-      // Stronger HP scaling (+55%/day regular, +125%/tier Boss) to compensate for fewer Titans
+      // Stronger HP scaling (+55%/day regular, +125%/tier Boss)
       const dayScale = cfg.isBoss
         ? 1 + (Math.max(1, Math.floor(this.day / 5)) - 1) * 1.25
         : 1 + (this.day - 1) * 0.55;
 
-      // Titan physical height grows each day, reaching 2x original size on Day 10
+      // Titan physical height grows each day, reaching 2x base size on Day 10
       const sizeScale = getTitanSizeScaleForDay(this.day);
       const scaledCfg = {
         ...cfg,
         baseHeight: cfg.height,
         height: cfg.height * sizeScale,
         weakPointRadius: cfg.weakPointRadius * Math.pow(sizeScale, 0.72),
-        mass: (cfg.mass || 2.8) * Math.pow(sizeScale, 0.5),
+        mass: (cfg.mass || 5.0) * Math.pow(sizeScale, 0.5),
+        laneX: cfg.isBoss ? 0 : nextEntry.laneX ?? 0,
       };
 
-      // Wide dramatic horizon spread across the massive valley inside The Mist
-      let spawnX = 0;
+      // Guarantee wide horizontal clearance from any active Titan on spawn
+      let spawnX = cfg.isBoss ? 0 : nextEntry.spawnX ?? 0;
       if (!cfg.isBoss) {
-        const rangeX = 220;
-        let bestX = (Math.random() - 0.5) * rangeX;
-        let bestMinDist = -1;
-        for (let attempt = 0; attempt < 10; attempt++) {
-          const candX = (Math.random() - 0.5) * rangeX;
-          let minDist = Infinity;
-          for (const other of activeTitans) {
-            if (!other.alive || other.root.position.z < 240) continue;
-            minDist = Math.min(minDist, Math.abs(other.root.position.x - candX));
+        let tooClose = false;
+        for (const other of activeTitans) {
+          if (other.alive && Math.abs(other.root.position.x - spawnX) < 72) {
+            tooClose = true;
+            break;
           }
-          if (minDist > bestMinDist) {
-            bestMinDist = minDist;
-            bestX = candX;
-          }
-          if (minDist >= 56) break;
         }
-        spawnX = bestX;
+        if (tooClose) {
+          let bestX = spawnX;
+          let bestMin = -1;
+          for (const cand of [-150, -90, -30, 30, 90, 150]) {
+            let minD = Infinity;
+            for (const other of activeTitans) {
+              if (!other.alive) continue;
+              minD = Math.min(minD, Math.abs(other.root.position.x - cand));
+            }
+            if (minD > bestMin) {
+              bestMin = minD;
+              bestX = cand;
+            }
+          }
+          spawnX = bestX;
+          scaledCfg.laneX = Math.max(-128, Math.min(128, spawnX * 0.82));
+        }
       }
 
       const spawnZ = cfg.isBoss
-        ? 445
+        ? 465
         : WORLD.SPAWN_Z_MIN + Math.random() * (WORLD.SPAWN_Z_MAX - WORLD.SPAWN_Z_MIN);
 
       const titan = new Titan(
@@ -118,9 +139,8 @@ export class WaveManager {
         onSpawnAlert?.('COLOSSAL WALL TITAN EMERGING FROM THE MIST!', false);
       }
 
-      // Deliberate pacing so Titans emerge dramatically one by one out of The Mist
-      const baseInterval = Math.max(4.0, 6.4 - this.day * 0.12);
-      this.spawnTimer = baseInterval * (0.8 + Math.random() * 0.4);
+      const baseInterval = Math.max(4.5, 6.8 - this.day * 0.1);
+      this.spawnTimer = baseInterval * (0.85 + Math.random() * 0.3);
     }
   }
 }

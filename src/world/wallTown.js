@@ -748,23 +748,23 @@ export function createWallTown(scene) {
     return { group: pillar, shaft, midRing, topCap, topRing };
   }
 
-  // 15 thin towering God Pillars (2x lower density) scaled to reach 64m Wall Titans & 86m Iron Wall
+  // 15 thin towering God Pillars (2x lower density) scaled to reach 128m Wall Titans & 165m Iron Wall
   const pillarPlacements = [];
   for (let z = 64; z <= 354; z += 92) {
     for (const side of [-1, 1]) {
       pillarPlacements.push({
-        x: side * (38 + rand() * 16),
+        x: side * (42 + rand() * 18),
         z: z + (rand() - 0.5) * 16,
-        baseHeight: 62 + rand() * 14,
+        baseHeight: 112 + rand() * 24,
       });
     }
   }
   for (let i = 0; i < 7; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     pillarPlacements.push({
-      x: side * (105 + rand() * 82),
+      x: side * (112 + rand() * 82),
       z: 78 + i * 44 + (rand() - 0.5) * 18,
-      baseHeight: 64 + rand() * 16,
+      baseHeight: 118 + rand() * 28,
     });
   }
 

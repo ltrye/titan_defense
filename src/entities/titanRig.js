@@ -112,6 +112,7 @@ function createSkinnedTitanRig(titanId, config) {
   const anchors = {
     head: attachPart('head', 'head', 2.4 * s, [0, 0.5 * s, 0.3 * s]),
     torso: attachPart('spine', 'torso', 3.8 * s, [0, 0.5 * s, 0]),
+    hips: attachPart('hips', 'hips', 3.4 * s, [0, 0, 0.3 * s]),
     leftShoulder: attachPart('leftShoulder', 'leftShoulder', 2.2 * s, [0, 0, 0]),
     rightShoulder: attachPart('rightShoulder', 'rightShoulder', 2.2 * s, [0, 0, 0]),
     leftHand: attachPart('leftHand', 'leftHand', 2.0 * s, [0, 0, 0]),

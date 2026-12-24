@@ -248,10 +248,9 @@ class TitanDefenseGame {
     }
   }
 
-  _handlePlayerSlash({ origin, forward, speed = 0, chargeRatio = 0 }) {
+  _handlePlayerSlash({ origin, forward, speed = 0, chargeRatio = 0, clingTitan = null, clingPart = null }) {
     audio.playBonePunch(chargeRatio >= 0.5, chargeRatio >= 0.85);
 
-    // Bright cyan-steel (or molten gold when charged!) slash spark arc in front of player
     const slashCenter = origin.clone().addScaledVector(forward, 4.5);
     this.particles.spawnBurst(slashCenter, {
       count: Math.round(10 + chargeRatio * 14),
@@ -277,6 +276,7 @@ class TitanDefenseGame {
 
     for (const titan of this.titans) {
       if (!titan.alive || titan.state === 'grabbed') continue;
+      const isClingingThis = clingTitan && clingTitan.id === titan.id;
 
       // 1. Check exposed Iron Wall damaged knees
       if (titan.isIronWall && titan.kneesExposed && titan.rig.anchors) {
@@ -288,7 +288,8 @@ class TitanDefenseGame {
           const toK = kp.clone().sub(origin);
           const d = toK.length();
           const dot = d > 0.01 ? toK.dot(forward) / d : 1;
-          if (d <= slashRange + 4 && dot > 0.25 && (3 > bestPriority || d < bestDist)) {
+          const reach = isClingingThis ? slashRange + 14 : slashRange + 6;
+          if (d <= reach && (isClingingThis || dot > 0.22) && (3 > bestPriority || d < bestDist)) {
             bestPriority = 3;
             bestDist = d;
             bestHit = { titan, partName: kneeKey, point: kp, isWeakPoint: false, isDamagedKnee: true };
@@ -296,15 +297,19 @@ class TitanDefenseGame {
         }
       }
 
-      // 2. Check active Weak Point orb (generous aerial slash radius so flying slashes feel crisp!)
+      // 2. Check active Weak Point orb (generous melee reach while clinging or flying!)
       if (titan.weakPointActive && titan.rig.weakPoint?.group) {
         const wpPos = new THREE.Vector3();
         titan.rig.weakPoint.group.getWorldPosition(wpPos);
         const toWp = wpPos.clone().sub(origin);
         const d = toWp.length();
         const dot = d > 0.01 ? toWp.dot(forward) / d : 1;
-        const wpReach = slashRange + titan.config.weakPointRadius * 1.8;
-        if (d <= wpReach && dot > 0.2 && (2 > bestPriority || (bestPriority === 2 && d < bestDist))) {
+        const wpReach = slashRange + titan.config.weakPointRadius * (isClingingThis ? 2.5 : 1.9);
+        if (
+          d <= wpReach &&
+          (isClingingThis || dot > 0.18) &&
+          (2 > bestPriority || (bestPriority === 2 && d < bestDist))
+        ) {
           bestPriority = 2;
           bestDist = d;
           bestHit = {
@@ -317,8 +322,21 @@ class TitanDefenseGame {
         }
       }
 
-      // 3. Check general Titan body parts / torso
-      if (bestPriority < 2) {
+      // 3. Direct body slash while clinging onto this Titan (can ALWAYS slash the flesh beneath you!)
+      if (isClingingThis && bestPriority < 2) {
+        bestPriority = 1;
+        bestDist = 0;
+        bestHit = {
+          titan,
+          partName: clingPart || 'torso',
+          point: origin.clone().addScaledVector(forward, 1.5),
+          isWeakPoint: false,
+          isDamagedKnee: false,
+        };
+      }
+
+      // 4. General aerial Titan body parts / torso
+      if (bestPriority < 1) {
         for (const [partName, anchor] of Object.entries(titan.rig.anchors || {})) {
           const ap = new THREE.Vector3();
           anchor.getWorldPosition(ap);
@@ -339,7 +357,7 @@ class TitanDefenseGame {
 
     const { titan, partName, point, isWeakPoint, isDamagedKnee } = bestHit;
     const worldNormal = forward.clone().negate();
-    const impactScale = titan.config.height / 26;
+    const impactScale = titan.config.height / 32;
 
     const res = titan.takeDamage(
       slashDmg,
@@ -407,7 +425,8 @@ class TitanDefenseGame {
         },
       },
       this.state.weakPointMultiplier,
-      isDamagedKnee
+      isDamagedKnee,
+      { isPlayerSlash: true, chargeRatio }
     );
 
     if (!res.hitWeakPoint && !res.hitDamagedKnee) {
@@ -959,6 +978,7 @@ class TitanDefenseGame {
     this.touchControls.reset();
     this.player.exitPointerLock();
     this.hud.updateBossBar(null);
+    this.hud.hideResearchDialog();
 
     // Every 4th day (Day 4, 8, 12, ...): open the Fortress Shop to upgrade Wall Height, Wall HP, and Garrison!
     if (this.state.day % 4 === 0) {
@@ -988,8 +1008,8 @@ class TitanDefenseGame {
     const nextSizeScale = getTitanSizeScaleForDay(nextDay);
 
     const renderShop = () => {
-      // Sample height-gap damage multiplier against a colossal Wall Titan (64m base) on nextDay
-      const baseWallTitanH = 64.0;
+      // Sample height-gap damage multiplier against a 2x colossal Wall Titan (128m base) on nextDay
+      const baseWallTitanH = 128.0;
       const extraGap = (baseWallTitanH * nextSizeScale - this.state.wallHeight) - (baseWallTitanH - WORLD.WALL_HEIGHT);
       const sampleGapMult = Math.max(0.65, 1.0 + extraGap * 0.032);
 
@@ -1178,6 +1198,9 @@ class TitanDefenseGame {
             useSphere: true,
           });
         },
+        onWeakPointSpawned: (titan, partKey, partLabel, duration) => {
+          this.hud.showResearchDialog(titan, partLabel, duration);
+        },
         onGateSlam: (dmg, pos) => this._damageGate(dmg, pos),
         onSquadHit: (dmg, pos, msg) => this._damageSquad(dmg, pos, msg),
         onBoneTitanHit: (sourceType, pos) => this._damageBoneTitan(sourceType, pos),
@@ -1237,6 +1260,7 @@ class TitanDefenseGame {
         timeLeft: Math.max(0, this.rageTimeLeft),
         isTouch: this.touchControls.enabled,
       });
+      this.hud.updateResearchDialog(simDt, this.titans);
 
       const activeBoss = this.titans.find((t) => t.isBoss && t.alive) || null;
       this.hud.updateBossBar(activeBoss);

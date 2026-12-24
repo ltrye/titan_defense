@@ -1,10 +1,24 @@
+export const WEAK_POINT_LABELS = {
+  leftFoot: 'Left Foot',
+  rightFoot: 'Right Foot',
+  leftKnee: 'Left Leg',
+  rightKnee: 'Right Leg',
+  hips: 'Hips',
+  torso: 'Chest',
+  leftShoulder: 'Left Shoulder',
+  rightShoulder: 'Right Shoulder',
+  leftHand: 'Left Arm',
+  rightHand: 'Right Arm',
+  head: 'Head / Nape',
+};
+
 export const TITAN_TYPES = {
   wall: {
     id: 'wall',
     name: 'Wall Titan',
-    // Colossal giant (64m) towering high above the 26m megawall and tiny woodland groves
-    height: 64.0,
-    mass: 3.0,
+    // 2x monumental colossus (128m!) towering far above the 26m megawall
+    height: 128.0,
+    mass: 5.2,
     build: {
       torsoWidth: 1.38,
       torsoDepth: 1.25,
@@ -19,24 +33,27 @@ export const TITAN_TYPES = {
       hair: 0x2b1412,
       eyes: 0xff9f1c,
     },
-    maxHp: 1450,
-    speed: 6.4,
-    attackRange: 23.0,
-    attackCooldown: 3.8,
-    attackWindup: 1.35,
-    damage: 240,
+    maxHp: 4800,
+    speed: 5.6,
+    attackRange: 38.0,
+    attackCooldown: 4.2,
+    attackWindup: 1.5,
+    damage: 260,
     targetType: 'gate',
-    staggerDuration: 4.0, // bigger titan -> longer stagger
-    staggerMax: 320,
-    weakPointHp: 46,
-    weakPointRadius: 3.5,
+    staggerDuration: 4.6,
+    staggerMax: 440,
+    weakPointHp: 58,
+    weakPointRadius: 6.2,
     weakPointWeights: {
-      leftFoot: 24,
-      rightFoot: 24,
-      leftKnee: 20,
-      rightKnee: 20,
-      torso: 6,
-      head: 6,
+      leftFoot: 12,
+      rightFoot: 12,
+      leftKnee: 16,
+      rightKnee: 16,
+      hips: 14,
+      torso: 10,
+      leftShoulder: 8,
+      rightShoulder: 8,
+      head: 4,
     },
   },
 
@@ -44,9 +61,9 @@ export const TITAN_TYPES = {
     id: 'iron_wall',
     name: 'Iron Wall',
     isBoss: true,
-    // Even more monumental than Wall Titan (86m vs 64m)
-    height: 86.0,
-    mass: 5.5,
+    // 2x monumental Boss Titan (165m!)
+    height: 165.0,
+    mass: 9.0,
     build: {
       torsoWidth: 1.56,
       torsoDepth: 1.4,
@@ -61,37 +78,41 @@ export const TITAN_TYPES = {
       hair: 0x1e1414,
       eyes: 0xff6a1a,
     },
-    maxHp: 4400,
-    speed: 2.8, // Really slow as its core weakness
-    attackRange: 28.0,
-    attackCooldown: 4.8,
-    attackWindup: 1.75,
-    damage: 360,
+    maxHp: 11500,
+    speed: 2.6,
+    attackRange: 48.0,
+    attackCooldown: 5.2,
+    attackWindup: 1.85,
+    damage: 390,
     targetType: 'gate',
-    staggerDuration: 2.6,
-    downedDuration: 9.0, // Kneels onto damaged knees when Stagger Bar fills!
-    staggerMax: 480,
-    weakPointHp: 54,
-    weakPointRadius: 4.2,
-    // Weak points appear ANYWHERE EXCEPT legs
+    staggerDuration: 3.2,
+    downedDuration: 10.5,
+    staggerMax: 680,
+    weakPointHp: 68,
+    weakPointRadius: 7.4,
+    // Weak points appear ANYWHERE EXCEPT iron legs
     weakPointWeights: {
-      head: 20,
-      torso: 24,
+      hips: 14,
+      torso: 22,
       leftShoulder: 18,
       rightShoulder: 18,
       leftHand: 10,
       rightHand: 10,
+      head: 8,
     },
   },
 };
 
-export function pickWeightedWeakPoint(weights) {
-  const entries = Object.entries(weights);
-  const total = entries.reduce((sum, [, w]) => sum + w, 0);
+export function pickWeightedWeakPoint(weights, excludePart = null) {
+  const allEntries = Object.entries(weights);
+  const filtered = excludePart && allEntries.length > 1
+    ? allEntries.filter(([part]) => part !== excludePart)
+    : allEntries;
+  const total = filtered.reduce((sum, [, w]) => sum + w, 0);
   let r = Math.random() * total;
-  for (const [part, weight] of entries) {
+  for (const [part, weight] of filtered) {
     r -= weight;
     if (r <= 0) return part;
   }
-  return entries[0][0];
+  return filtered[0][0];
 }

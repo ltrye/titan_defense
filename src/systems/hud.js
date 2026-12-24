@@ -36,6 +36,10 @@ export class HudController {
       crosshair: document.getElementById('crosshair'),
       hitmarker: document.getElementById('hitmarker'),
       alertBanner: document.getElementById('alert-banner'),
+      researchDialog: document.getElementById('research-dialog'),
+      researchText: document.getElementById('research-text'),
+      researchTimer: document.getElementById('research-timer'),
+      researchBarFill: document.getElementById('research-bar-fill'),
       floatingLayer: document.getElementById('floating-text-layer'),
 
       titleOverlay: document.getElementById('title-overlay'),
@@ -65,6 +69,59 @@ export class HudController {
     this.hitmarkerTimeout = null;
     this.flashTimeout = null;
     this.impactTimeout = null;
+    this._researchDuration = 0;
+    this._researchRemaining = 0;
+    this._researchTitanId = null;
+  }
+
+  showResearchDialog(titan, partLabel, duration = 9.0) {
+    if (!this.el.researchDialog || !this.el.researchText) return;
+    const titanName = titan?.config?.name || 'Titan';
+    const isBoss = Boolean(titan?.isBoss);
+    this._researchTitanId = titan?.id ?? null;
+    this._researchDuration = Math.max(1, duration);
+    this._researchRemaining = this._researchDuration;
+
+    const line = isBoss
+      ? `Captain, ${titanName} weak point detected on <b>${partLabel}</b>!`
+      : `Captain, weak point found on the ${titanName}'s <b>${partLabel}</b>!`;
+    this.el.researchText.innerHTML = line;
+    if (this.el.researchTimer) {
+      this.el.researchTimer.textContent = `${this._researchRemaining.toFixed(1)}s`;
+    }
+    if (this.el.researchBarFill) {
+      this.el.researchBarFill.style.width = '100%';
+    }
+    this.el.researchDialog.classList.remove('hidden');
+  }
+
+  updateResearchDialog(dt, titans = []) {
+    if (!this.el.researchDialog || this._researchRemaining <= 0) return;
+    const tracked = titans.find((t) => t.id === this._researchTitanId);
+    if (tracked && (!tracked.alive || !tracked.weakPointActive)) {
+      this.hideResearchDialog();
+      return;
+    }
+    this._researchRemaining = Math.max(0, this._researchRemaining - dt);
+    if (this._researchRemaining <= 0) {
+      this.hideResearchDialog();
+      return;
+    }
+    if (this.el.researchTimer) {
+      this.el.researchTimer.textContent = `${this._researchRemaining.toFixed(1)}s`;
+    }
+    if (this.el.researchBarFill) {
+      const pct = Math.max(0, Math.min(100, (this._researchRemaining / this._researchDuration) * 100));
+      this.el.researchBarFill.style.width = `${pct}%`;
+    }
+  }
+
+  hideResearchDialog() {
+    this._researchRemaining = 0;
+    this._researchTitanId = null;
+    if (this.el.researchDialog) {
+      this.el.researchDialog.classList.add('hidden');
+    }
   }
 
   vibrate(pattern) {
