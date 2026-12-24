@@ -3,6 +3,30 @@ import { getTitanMaterialSet, getIronArmorMaterial } from '../engine/textures.js
 import { cloneTitanModel, cloneBoulderModel } from '../engine/modelLoader.js';
 import { resolveHumanoidBones, createModelSpaceBoneController } from './bonePoseHelper.js';
 
+let _titanContactShadowMat = null;
+function getTitanContactShadowMat() {
+  if (_titanContactShadowMat) return _titanContactShadowMat;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+  g.addColorStop(0, 'rgba(18, 24, 18, 0.56)');
+  g.addColorStop(0.55, 'rgba(22, 28, 22, 0.28)');
+  g.addColorStop(1, 'rgba(22, 28, 22, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  _titanContactShadowMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  return _titanContactShadowMat;
+}
+
 function createSkinnedTitanRig(titanId, config) {
   const asset = cloneTitanModel(config.id);
   if (!asset) return null;
@@ -13,15 +37,18 @@ function createSkinnedTitanRig(titanId, config) {
   const isColossal = config.id === 'wall' || isIronWall;
   const { model, materials, rawHeight, minY } = asset;
 
-  const ironMat = isIronWall ? getIronArmorMaterial().clone() : null;
+  const ironMat = isIronWall ? getIronArmorMaterial() : null;
 
-  // Store each material's base emissive so hit-flash adds cleanly without wiping model textures
-  const baseEmissives = materials.map((m) =>
-    m.emissive ? m.emissive.clone() : new THREE.Color(0x000000)
+  // Lightweight grounded contact shadow disc beneath colossal Titan feet
+  const shadowDisc = new THREE.Mesh(
+    new THREE.PlaneGeometry(config.height * 0.58, config.height * 0.58),
+    getTitanContactShadowMat()
   );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.12;
+  root.add(shadowDisc);
 
   // Scale model to exact Titan height and align feet flush on y = 0 using actual skeleton bones
-  // (SkinnedMesh geometry.boundingBox can differ from skinned bind pose — e.g. attack_titan.glb)
   const baseScale = config.height / rawHeight;
   const widthMult = isIronWall ? 1.12 : 1.0;
   const depthMult = isIronWall ? 1.08 : 1.0;

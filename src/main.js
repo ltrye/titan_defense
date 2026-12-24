@@ -212,6 +212,7 @@ class TitanDefenseGame {
   startNewRun() {
     this._endTitanRage(false);
     this._clearEntities();
+    this.hud.hideResearchDialog();
     this.touchControls.reset();
     this.state = createFreshRunState();
     this.wallTown.setWallHeight(this.state.wallHeight);
@@ -219,7 +220,9 @@ class TitanDefenseGame {
     this.wallTown.setGateHealthRatio(1);
     this.boneTitan.setDayScale(1.0);
     this.squad.setWallHeight(this.state.wallHeight);
-    this.squad.setSoldierCount(this.state.soldierCount);
+    if (this.squad.soldiers.length !== this.state.soldierCount) {
+      this.squad.setSoldierCount(this.state.soldierCount);
+    }
     this.player.reset(this.state);
     const params = new URLSearchParams(window.location.search);
     if (params.get('shop') === '1') {

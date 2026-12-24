@@ -79,8 +79,8 @@ function paintSeamlessFbm(ctx, size, seedInit, baseVal = 128, amplitude = 55, oc
   ctx.fillRect(0, 0, size, size);
 
   for (let oct = 0; oct < octaves; oct++) {
-    const count = 240 * (oct + 1);
-    const maxR = (size * 0.14) / (oct + 1);
+    const count = 72 * (oct + 1);
+    const maxR = (size * 0.15) / (oct + 1);
     const amp = amplitude / (oct + 1);
     for (let i = 0; i < count; i++) {
       const cx = rand() * size;
@@ -88,7 +88,7 @@ function paintSeamlessFbm(ctx, size, seedInit, baseVal = 128, amplitude = 55, oc
       const rx = 2 + rand() * maxR;
       const ry = rx * stretchY;
       const v = Math.max(0, Math.min(255, Math.round(baseVal + (rand() - 0.5) * 2 * amp)));
-      const a = 0.22 / (oct * 0.5 + 1);
+      const a = 0.25 / (oct * 0.5 + 1);
       ctx.fillStyle = `rgba(${v},${v},${v},${a.toFixed(3)})`;
       for (const ox of [-size, 0, size]) {
         for (const oy of [-size, 0, size]) {

@@ -219,7 +219,7 @@ function buildRollingFoothillsMesh(meadowMat) {
       if (z > 540) h += ((z - 540) / 420) * (18 + ridge * 46);
     }
 
-    pos.setY(i, hillMask > 0.005 ? h - 0.12 : -0.35);
+    pos.setY(i, hillMask > 0.005 ? h : 0);
 
     if (h < 10) {
       tmp.copy(cMeadow);
@@ -386,10 +386,13 @@ export function createWallTown(scene) {
   const group = new THREE.Group();
   scene.add(group);
 
+  const dayEnvMap = scene.userData?.dayEnvMap || null;
+
   // ── Full Realistic PBR Material Set ──
   const meadowMat = getValleyMeadowMaterial(44, 44);
   const roadMat = getDirtTrailMaterial(2, 30);
   const waterMat = getRiverWaterMaterial();
+  if (dayEnvMap) waterMat.envMap = dayEnvMap;
   const wallFaceMat = getWallFaceMasonryMaterial(22, 2.2);
   const wallWingFaceMat = getWallFaceMasonryMaterial(3.2, 2.2);
   const wallFlagstoneMat = getWallFlagstoneMaterial(46, 1.5);
@@ -400,6 +403,11 @@ export function createWallTown(scene) {
   const pillarStoneMat = getWallTrimStoneMaterial(2, 1);
   const pillarIronMat = getForgedIronMaterial(0x363e48, 0.86, 0.36);
   const pillarRingMat = getForgedIronMaterial(0x98a4b2, 0.9, 0.24);
+  if (dayEnvMap) {
+    gateIronMat.envMap = dayEnvMap;
+    pillarIronMat.envMap = dayEnvMap;
+    pillarRingMat.envMap = dayEnvMap;
+  }
   const pillarBeaconMat = new THREE.MeshStandardMaterial({
     color: 0xffe4a0,
     emissive: 0xffc65c,
@@ -413,21 +421,16 @@ export function createWallTown(scene) {
     color: 0x5c7c98,
     roughness: 0.15,
     metalness: 0.25,
+    envMap: dayEnvMap,
     envMapIntensity: 1.4,
   });
   const rockMat = getRockMaterial();
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3929, roughness: 0.92, metalness: 0.02 });
   const foliageMat = new THREE.MeshStandardMaterial({ color: 0x3b5c34, roughness: 0.86, metalness: 0.02 });
 
-  // 1. Massive Sunlit Valley Floor + Rolling Foothills + Sparkling Streams
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2000), meadowMat);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, 0, 380);
-  ground.receiveShadow = true;
-  group.add(ground);
-
-  const foothills = buildRollingFoothillsMesh(meadowMat);
-  group.add(foothills);
+  // 1. Unified Massive Sunlit Valley Floor + Rolling Foothills (zero overlapping double-terrain overdraw!)
+  const terrain = buildRollingFoothillsMesh(meadowMat);
+  group.add(terrain);
 
   const road = new THREE.Mesh(new THREE.PlaneGeometry(18, 520), roadMat);
   road.rotation.x = -Math.PI / 2;

@@ -67,7 +67,7 @@ export function createSceneContext(canvas) {
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
     window.innerWidth <= 920;
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
@@ -90,13 +90,14 @@ export function createSceneContext(canvas) {
   // Sun direction: high-right-forward daylight (mirrors reference image sun & dramatic valley relief)
   const sunDir = new THREE.Vector3(0.52, 0.56, 0.64).normalize();
 
-  // Real PMREM Image-Based Lighting so every PBR surface reflects the blue sky & sunlit valley
+  // Bake daytime sky+valley PMREM IBL map and attach selectively to metallic/water/glossy PBR materials
+  // (avoids expensive CubeUV lookup on matte terrain, trees, and 66k-tri SkinnedMesh Titans!)
   const envRT = createDaytimeIblEnvironment(renderer, sunDir);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.88;
+  scene.environment = null;
+  scene.userData.dayEnvMap = envRT.texture;
 
   // Bright Daytime Blue Sky Dome with solar disc & Mie horizon scattering
-  const skyGeo = new THREE.SphereGeometry(1850, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(1850, 28, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -143,30 +144,30 @@ export function createSceneContext(canvas) {
   });
   scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Sky / Meadow Hemisphere ambient bounce
-  const hemiLight = new THREE.HemisphereLight(0xa3cff8, 0x5c6d42, 0.72);
+  // Crisp Sky / Sunlit Meadow Hemisphere irradiance (fast analytical IBL for matte surfaces)
+  const hemiLight = new THREE.HemisphereLight(0xb2d8fa, 0x627444, 1.05);
   scene.add(hemiLight);
 
-  // Primary bright daylight sun casting crisp shadows across the megawall & colossal titans
-  const sunLight = new THREE.DirectionalLight(0xfff6e5, 2.55);
-  sunLight.position.copy(sunDir).multiplyScalar(320);
+  // Primary bright daylight sun casting crisp shadows across the megawall & soldiers
+  const sunLight = new THREE.DirectionalLight(0xfff6e5, 2.45);
+  sunLight.position.copy(sunDir).multiplyScalar(240);
   sunLight.castShadow = true;
-  const shadowSize = isMobile ? 1024 : 2048;
+  const shadowSize = 1024;
   sunLight.shadow.mapSize.width = shadowSize;
   sunLight.shadow.mapSize.height = shadowSize;
   sunLight.shadow.camera.near = 25;
-  sunLight.shadow.camera.far = 680;
-  const d = 195;
+  sunLight.shadow.camera.far = 420;
+  const d = 145;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
   sunLight.shadow.camera.bottom = -d;
-  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.bias = -0.0005;
   sunLight.shadow.normalBias = 0.04;
   scene.add(sunLight);
 
   // Subtle cool atmospheric skylight fill from opposite side so shadow cavities stay rich
-  const fillLight = new THREE.DirectionalLight(0x8bb9e8, 0.36);
+  const fillLight = new THREE.DirectionalLight(0x8bb9e8, 0.48);
   fillLight.position.set(-120, 75, -130);
   scene.add(fillLight);
 

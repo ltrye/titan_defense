@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WEAK_POINT, WORLD } from '../config/constants.js';
-import { pickWeightedWeakPoint } from '../config/titans.js';
+import { pickWeightedWeakPoint, WEAK_POINT_LABELS } from '../config/titans.js';
 import { createTitanRig } from './titanRig.js';
 
 let nextTitanId = 1;
@@ -21,7 +21,7 @@ export class Titan {
     this.scene = scene;
     this.config = config;
     this.type = config.id;
-    this.mass = config.mass || 1.2;
+    this.mass = config.mass || 5.0;
 
     this.dayScale = dayScale;
     this.isBoss = Boolean(config.isBoss);
@@ -34,7 +34,7 @@ export class Titan {
     this.shouldRemove = false;
 
     // Stagger Bar system (all Titans including Iron Wall Boss stagger/topple when stagger bar fills!)
-    this.staggerMax = Math.round((config.staggerMax || 220) * Math.sqrt(dayScale));
+    this.staggerMax = Math.round((config.staggerMax || 440) * Math.sqrt(dayScale));
     this.stagger = 0;
     this.staggerDecayDelay = 0;
     this.downedTimer = 0;
@@ -50,7 +50,7 @@ export class Titan {
     // State machine: 'move' | 'windup' | 'recover' | 'stagger' | 'downed' | 'dead'
     this.state = 'move';
     this.stateTimer = 0;
-    this.attackCooldown = 0.6 + Math.random() * 0.8;
+    this.attackCooldown = 0.8 + Math.random() * 1.0;
     this.animTime = Math.random() * Math.PI * 2;
     this.staggerTimer = 0;
     this.deathTimer = 0;
@@ -58,7 +58,7 @@ export class Titan {
     this.hitFlash = 0;
     this.steamTimer = Math.random() * 0.4;
 
-    // Localized non-accumulating hit-recoil offsets per body part (only the hit part recoils back slightly)
+    // Localized non-accumulating hit-recoil offsets per body part
     this._flinch = {
       head: 0,
       torso: 0,
@@ -77,19 +77,21 @@ export class Titan {
     };
     this.stompDrop = 0;
 
-    this.targetX =
-      config.targetType === 'gate'
-        ? (Math.random() - 0.5) * 4.5
-        : (Math.random() - 0.5) * 68;
-    this.stopZ =
-      config.id === 'rock'
-        ? config.minThrowRange + Math.random() * (config.attackRange - config.minThrowRange)
-        : config.attackRange;
+    // Dedicated wide horizontal lane across the 320m megawall so Titans NEVER march single-file!
+    this.laneX = this.isBoss
+      ? 0
+      : typeof config.laneX === 'number' && Number.isFinite(config.laneX)
+        ? config.laneX
+        : Math.max(-128, Math.min(128, spawnPos.x * 0.82));
+    this.targetX = this.laneX;
+    this.stopZ = config.attackRange;
 
-    // Weak point lifecycle: appears every 8-10s (faster initial on Boss so action begins immediately)
+    // Weak point lifecycle: lasts 8-10s before relocating to another body part
     this.weakPointActive = false;
     this.weakPointPart = null;
-    this.weakPointMaxHp = config.weakPointHp || 70;
+    this.lastWeakPointPart = null;
+    this.weakPointDuration = WEAK_POINT.ACTIVE_DURATION;
+    this.weakPointMaxHp = config.weakPointHp || 60;
     this.weakPointHp = this.weakPointMaxHp;
     this.wpHitPop = 0;
     this.weakPointTimer = this.isBoss
@@ -97,7 +99,69 @@ export class Titan {
       : WEAK_POINT.INITIAL_MIN_DELAY +
         Math.random() * (WEAK_POINT.INITIAL_MAX_DELAY - WEAK_POINT.INITIAL_MIN_DELAY);
 
+    // Reusable vector pool & per-frame cache for zero-GC world-space body collision capsules
+    this._capsulePts = Array.from({ length: 16 }, () => new THREE.Vector3());
+    this._capsuleCacheTime = -1;
+    this._cachedCapsules = [];
+
     this.rig.updateHealthBar(1, false, config.name, 1);
+  }
+
+  /**
+   * Returns live articulated world-space body capsules for solid player collision & climbing!
+   * Cached once per frame (12ms window) to avoid redundant skeleton matrix traversals.
+   */
+  getBodyCapsules() {
+    if (!this.alive || this.state === 'grabbed' || this.state === 'thrown') return [];
+    const now = performance.now();
+    if (now - this._capsuleCacheTime < 12 && this._cachedCapsules.length) {
+      return this._cachedCapsules;
+    }
+    this._capsuleCacheTime = now;
+
+    const a = this.rig.anchors;
+    if (!a) return [];
+    const H = this.config.height;
+    const p = this._capsulePts;
+
+    const getP = (idx, key, fallbackY) => {
+      if (a[key]) {
+        a[key].getWorldPosition(p[idx]);
+      } else {
+        p[idx].set(this.root.position.x, this.root.position.y + fallbackY, this.root.position.z);
+      }
+      return p[idx];
+    };
+
+    const lf = getP(0, 'leftFoot', H * 0.04);
+    const lk = getP(1, 'leftKnee', H * 0.27);
+    const rf = getP(2, 'rightFoot', H * 0.04);
+    const rk = getP(3, 'rightKnee', H * 0.27);
+    const hips = getP(4, 'hips', H * 0.50);
+    const torso = getP(5, 'torso', H * 0.68);
+    const head = getP(6, 'head', H * 0.90);
+    const ls = getP(7, 'leftShoulder', H * 0.78);
+    const lh = getP(8, 'leftHand', H * 0.46);
+    const rs = getP(9, 'rightShoulder', H * 0.78);
+    const rh = getP(10, 'rightHand', H * 0.46);
+
+    const chestTop = p[11].copy(ls).add(rs).multiplyScalar(0.5);
+    const lHip = p[12].copy(hips).lerp(lk, 0.22);
+    const rHip = p[13].copy(hips).lerp(rk, 0.22);
+
+    const wMult = this.isIronWall ? 1.12 : 1.0;
+    this._cachedCapsules = [
+      { part: 'leftFoot', a: lf, b: lk, radius: H * 0.056 * wMult },
+      { part: 'leftKnee', a: lk, b: lHip, radius: H * 0.068 * wMult },
+      { part: 'rightFoot', a: rf, b: rk, radius: H * 0.056 * wMult },
+      { part: 'rightKnee', a: rk, b: rHip, radius: H * 0.068 * wMult },
+      { part: 'hips', a: hips, b: torso, radius: H * 0.115 * wMult },
+      { part: 'torso', a: torso, b: chestTop, radius: H * 0.125 * wMult },
+      { part: 'head', a: chestTop, b: head, radius: H * 0.072 * wMult },
+      { part: 'leftShoulder', a: ls, b: lh, radius: H * 0.048 * wMult },
+      { part: 'rightShoulder', a: rs, b: rh, radius: H * 0.048 * wMult },
+    ];
+    return this._cachedCapsules;
   }
 
   getRaycastTargets() {
@@ -127,8 +191,8 @@ export class Titan {
     return out;
   }
 
-  spawnWeakPoint() {
-    const part = pickWeightedWeakPoint(this.config.weakPointWeights);
+  spawnWeakPoint(context = null) {
+    const part = pickWeightedWeakPoint(this.config.weakPointWeights, this.lastWeakPointPart);
     const anchor = this.rig.anchors[part] || this.rig.anchors.torso;
     if (this.rig.weakPoint.group.parent) {
       this.rig.weakPoint.group.parent.remove(this.rig.weakPoint.group);
@@ -138,12 +202,21 @@ export class Titan {
     this.rig.weakPoint.group.visible = true;
     this.weakPointActive = true;
     this.weakPointPart = part;
-    this.weakPointMaxHp = Math.round((this.config.weakPointHp || 70) * Math.sqrt(this.dayScale));
+    this.lastWeakPointPart = part;
+    this.weakPointMaxHp = Math.round((this.config.weakPointHp || 60) * Math.sqrt(this.dayScale));
     this.weakPointHp = this.weakPointMaxHp;
     this.wpHitPop = 0;
     this.rig.weakPoint.setHeat(1.0, 0);
-    // Boss weak points stay open slightly longer (5.2s) for clear readability
-    this.weakPointTimer = this.isBoss ? WEAK_POINT.ACTIVE_DURATION + 1.2 : WEAK_POINT.ACTIVE_DURATION;
+
+    // Weak point lasts between 8 and 10 seconds before relocating to another part!
+    const minDur = WEAK_POINT.ACTIVE_MIN_DURATION || 8.0;
+    const maxDur = WEAK_POINT.ACTIVE_MAX_DURATION || 10.0;
+    const duration = minDur + Math.random() * (maxDur - minDur);
+    this.weakPointDuration = duration;
+    this.weakPointTimer = duration;
+
+    const partLabel = WEAK_POINT_LABELS[part] || part;
+    context?.onWeakPointSpawned?.(this, part, partLabel, duration);
   }
 
   clearWeakPoint() {
@@ -152,10 +225,9 @@ export class Titan {
     this.wpHitPop = 0;
     this.rig.weakPoint.group.visible = false;
     this.rig.weakPoint.setHeat(1.0, 0);
-    this.weakPointTimer = this.isBoss
-      ? 4.2 + Math.random() * 1.6
-      : WEAK_POINT.MIN_COOLDOWN +
-        Math.random() * (WEAK_POINT.MAX_COOLDOWN - WEAK_POINT.MIN_COOLDOWN);
+    this.weakPointTimer =
+      WEAK_POINT.MIN_COOLDOWN +
+      Math.random() * (WEAK_POINT.MAX_COOLDOWN - WEAK_POINT.MIN_COOLDOWN);
   }
 
   _applyHitFlinch(partName, strength = 1.0) {

@@ -43,21 +43,10 @@ function calibrateMaterialPbr(mat, preset = 'default') {
   }
 
   if (preset === 'titan') {
-    const fleshMaps = getTitanFleshDetailMaps();
-    if (!mat.normalMap) {
-      mat.normalMap = fleshMaps.normalMap;
-      mat.normalScale = new THREE.Vector2(0.85, 0.85);
-    } else {
-      mat.normalScale = new THREE.Vector2(1.15, 1.15);
-    }
-    if (!mat.roughnessMap) {
-      mat.roughnessMap = fleshMaps.roughnessMap;
-      mat.roughness = 0.88;
-    } else {
-      mat.roughness = Math.max(0.45, Math.min(0.88, mat.roughness ?? 0.68));
-    }
-    mat.metalness = Math.min(0.12, mat.metalness ?? 0.04);
-    mat.envMapIntensity = 0.95;
+    mat.side = THREE.FrontSide;
+    mat.roughness = 0.62;
+    mat.metalness = 0.06;
+    mat.envMapIntensity = 0.92;
   } else if (preset === 'tree') {
     mat.roughness = Math.max(0.8, mat.roughness ?? 0.86);
     mat.metalness = 0.0;
@@ -91,12 +80,31 @@ export function preloadGameAssets() {
 
   const gltfLoader = new GLTFLoader();
 
-  const loadGlb = (url) =>
+  const loadGlb = (url, preset = null, castShadow = true) =>
     new Promise((resolve) => {
       gltfLoader.load(
         url,
         (gltf) => {
-          enableShadows(gltf.scene);
+          gltf.scene.traverse((obj) => {
+            if (obj.name && /bone\s*shape/i.test(obj.name)) {
+              obj.visible = false;
+              return;
+            }
+            if (obj.isMesh) {
+              obj.castShadow = castShadow;
+              obj.receiveShadow = preset !== 'tree' && preset !== 'titan';
+              if (preset === 'titan') {
+                obj.frustumCulled = false;
+              }
+              if (preset && obj.material) {
+                if (Array.isArray(obj.material)) {
+                  obj.material.forEach((m) => calibrateMaterialPbr(m, preset));
+                } else {
+                  calibrateMaterialPbr(obj.material, preset);
+                }
+              }
+            }
+          });
           resolve(gltf);
         },
         undefined,
@@ -108,15 +116,35 @@ export function preloadGameAssets() {
     });
 
   loadPromise = Promise.all([
-    loadGlb(ASSET_PATHS.rifle),
-    loadGlb(ASSET_PATHS.soldier),
-    loadGlb(ASSET_PATHS.titanColossal),
-    Promise.all(ASSET_PATHS.trees.map(loadGlb)),
-    Promise.all(ASSET_PATHS.rocks.map(loadGlb)),
+    loadGlb(ASSET_PATHS.rifle, 'rifle', false),
+    loadGlb(ASSET_PATHS.soldier, 'soldier', true),
+    // Colossal Titan has 66,654 skinned tris: use lightweight ground contact shadow instead of 66k-tri shadow-map skinning!
+    loadGlb(ASSET_PATHS.titanColossal, 'titan', false),
+    Promise.all(ASSET_PATHS.trees.map((u) => loadGlb(u, 'tree', false))),
+    Promise.all(ASSET_PATHS.rocks.map((u) => loadGlb(u, 'rock', false))),
   ]).then(([rifle, soldier, titanColossal, trees, rocks]) => {
     cache.rifle = rifle;
     cache.soldier = soldier;
     cache.titanColossal = titanColossal;
+    if (titanColossal) {
+      titanColossal.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      titanColossal.scene.traverse((o) => {
+        if (o.isMesh && o.visible && o.geometry) {
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          if (o.geometry.boundingBox) {
+            const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+            box.union(b);
+          }
+        }
+      });
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      titanColossal._cachedBounds = {
+        rawHeight: Math.max(0.1, size.y || 10),
+        minY: Number.isFinite(box.min.y) ? box.min.y : 0,
+      };
+    }
     cache.trees = trees.filter(Boolean);
     cache.rocks = rocks.filter(Boolean);
     cache.ready = true;
@@ -140,41 +168,16 @@ export function cloneRifleModel() {
   clone.rotation.y = -Math.PI / 2;
   clone.scale.setScalar(0.205);
   clone.position.set(0, 0.01, 0.14);
-  clone.traverse((o) => {
-    if (o.isMesh && o.material) {
-      o.material = o.material.clone();
-      calibrateMaterialPbr(o.material, 'rifle');
-      o.castShadow = true;
-    }
-  });
   wrapper.add(clone);
   return wrapper;
 }
 
 /**
- * Returns a cloned Quaternius CC0 SWAT Soldier (1.82m tall, facing +Z) with animations.
+ * Returns a cloned Quaternius CC0 SWAT Soldier (1.82m tall, facing +Z) with shared calibrated PBR materials.
  */
 export function cloneSoldierModel() {
   if (!cache.soldier) return null;
   const model = SkeletonUtils.clone(cache.soldier.scene);
-  model.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-      if (o.material) {
-        if (Array.isArray(o.material)) {
-          o.material = o.material.map((m) => {
-            const c = m.clone();
-            calibrateMaterialPbr(c, 'soldier');
-            return c;
-          });
-        } else {
-          o.material = o.material.clone();
-          calibrateMaterialPbr(o.material, 'soldier');
-        }
-      }
-    }
-  });
   return {
     model,
     animations: cache.soldier.animations || [],
@@ -186,8 +189,7 @@ export function cloneBoulderModel() {
 }
 
 /**
- * Returns a cloned rigged Colossal Titan GLB for Wall Titan, Iron Wall Boss, or Player Bone Titan,
- * enhanced with realistic daytime PBR material calibration.
+ * Returns a cloned rigged Colossal Titan GLB with shared pre-calibrated PBR materials (zero shader recompile stall!).
  */
 export function cloneTitanModel(type = 'wall') {
   const gltf = cache.titanColossal;
@@ -195,106 +197,44 @@ export function cloneTitanModel(type = 'wall') {
 
   const model = SkeletonUtils.clone(gltf.scene);
   const materials = [];
-
   model.traverse((o) => {
-    if (o.name && /bone\s*shape/i.test(o.name)) {
-      o.visible = false;
-      return;
-    }
     if (o.isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-      o.frustumCulled = false; // Prevent colossal skinned meshes from culling near camera
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.frustumCulled = false;
       if (o.material) {
         if (Array.isArray(o.material)) {
-          o.material = o.material.map((m) => {
-            const c = m.clone();
-            calibrateMaterialPbr(c, 'titan');
-            materials.push(c);
-            return c;
-          });
+          materials.push(...o.material);
         } else {
-          o.material = o.material.clone();
-          calibrateMaterialPbr(o.material, 'titan');
           materials.push(o.material);
         }
       }
     }
   });
 
-  if (!gltf._cachedBounds) {
-    model.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    model.traverse((o) => {
-      if (o.isMesh && o.visible && o.geometry) {
-        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        if (o.geometry.boundingBox) {
-          const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
-          box.union(b);
-        }
-      }
-    });
-    const size = new THREE.Vector3();
-    box.getSize(size);
-    gltf._cachedBounds = {
-      rawHeight: Math.max(0.1, size.y || 10),
-      minY: Number.isFinite(box.min.y) ? box.min.y : 0,
-    };
-  }
-
   return {
     model,
     materials,
     animations: gltf.animations || [],
-    rawHeight: gltf._cachedBounds.rawHeight,
-    minY: gltf._cachedBounds.minY,
+    rawHeight: gltf._cachedBounds?.rawHeight || 10,
+    minY: gltf._cachedBounds?.minY || 0,
   };
 }
 
 /**
- * Returns a cloned Quaternius CC0 3D Tree with calibrated matte woodland PBR materials.
+ * Returns a cloned Quaternius CC0 3D Tree with shared calibrated matte woodland PBR materials.
  */
 export function cloneTreeModel(variantIndex = 0) {
   if (!cache.trees.length) return null;
   const gltf = cache.trees[Math.abs(variantIndex) % cache.trees.length];
-  const clone = gltf.scene.clone(true);
-  clone.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = false;
-      if (o.material && !o.material._pbrCalibrated) {
-        if (Array.isArray(o.material)) {
-          o.material.forEach((m) => calibrateMaterialPbr(m, 'tree'));
-        } else {
-          calibrateMaterialPbr(o.material, 'tree');
-        }
-        o.material._pbrCalibrated = true;
-      }
-    }
-  });
-  return clone;
+  return gltf.scene.clone(true);
 }
 
 /**
- * Returns a cloned Quaternius CC0 3D Rock with calibrated granite PBR materials.
+ * Returns a cloned Quaternius CC0 3D Rock with shared calibrated granite PBR materials.
  */
 export function cloneRockModel(variantIndex = 0) {
   if (!cache.rocks.length) return null;
   const gltf = cache.rocks[Math.abs(variantIndex) % cache.rocks.length];
-  const clone = gltf.scene.clone(true);
-  clone.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = false;
-      o.receiveShadow = true;
-      if (o.material && !o.material._pbrCalibrated) {
-        if (Array.isArray(o.material)) {
-          o.material.forEach((m) => calibrateMaterialPbr(m, 'rock'));
-        } else {
-          calibrateMaterialPbr(o.material, 'rock');
-        }
-        o.material._pbrCalibrated = true;
-      }
-    }
-  });
-  return clone;
+  return gltf.scene.clone(true);
 }
