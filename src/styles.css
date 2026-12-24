@@ -1630,3 +1630,151 @@ body.touch-device .touch-pause-btn {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ── Bottom-Right 2 Round Skill Icons (Slash + Titan Rage) ── */
+.skill-dock {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.skill-orb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  transition: transform 0.14s ease, box-shadow 0.2s ease;
+}
+
+.skill-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(#4ec9ff 360deg, rgba(255, 255, 255, 0.12) 360deg);
+}
+
+.skill-inner {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #262c36, #11151b 82%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #e6f4ff;
+  z-index: 2;
+}
+
+.skill-rage .skill-inner {
+  background: radial-gradient(circle at 35% 30%, #3a201b, #160c0a 82%);
+  color: #ffbd6b;
+}
+
+.skill-svg {
+  width: 24px;
+  height: 24px;
+  opacity: 0.94;
+}
+
+.skill-sub {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  margin-top: 2px;
+  color: #fff6dc;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.skill-cd-mask {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.skill-key {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(10, 12, 16, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f0ece4;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  z-index: 4;
+}
+
+.skill-slash.charging {
+  transform: scale(1.1);
+  box-shadow: 0 0 22px rgba(255, 212, 71, 0.72);
+}
+
+.skill-rage.ready {
+  transform: scale(1.08);
+  box-shadow: 0 0 24px rgba(255, 180, 48, 0.78);
+}
+
+.skill-rage.active {
+  transform: scale(1.1);
+  box-shadow: 0 0 28px rgba(255, 238, 170, 0.9);
+}
+
+/* ── Settings / Pause Key Map ── */
+.settings-panel {
+  max-width: 480px;
+}
+
+.keymap-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 14px 0 20px;
+  text-align: left;
+}
+
+.keymap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+}
+
+.keymap-key {
+  font-weight: 800;
+  color: #ffd479;
+  letter-spacing: 0.05em;
+  min-width: 72px;
+}
+
+.keymap-desc {
+  color: #d8d3ca;
+  text-align: right;
+}
+
+@media (pointer: coarse), (max-width: 920px) {
+  .skill-dock {
+    display: none;
+  }
+}

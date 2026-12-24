@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD, ODM_GEAR } from '../config/constants.js';
+import { WORLD, BASE_STATS, ODM_GEAR } from '../config/constants.js';
 import { createSoldierRig } from './soldierRig.js';
 
 export class PlayerController {
@@ -29,16 +29,21 @@ export class PlayerController {
     this.onGround = true;
     this.isGrappling = false;
     this.grapplePoint = new THREE.Vector3();
-    this.grappleTargetPreview = null; // { pos, kind } for HUD & 3D lock ring
+    this.grappleTargetPreview = null;
     this.ropeLength = 0;
     this.gasBoostCooldown = 0;
     this.speed = 0;
 
-    // Twin-Blade Slash state
+    // Chargeable Twin-Blade Slash state (1.0s cooldown, up to 1.0s charge)
     this.slashCooldown = 0;
+    this.slashCooldownMax = BASE_STATS.SLASH_COOLDOWN;
+    this.isChargingSlash = false;
+    this.slashCharge = 0; // 0..1 (1.0s max charge)
     this.slashAnimTimer = 0;
+    this.slashAnimDuration = 0.30;
+    this.slashAnimCharge = 0;
     this.slashSide = 1;
-    this._slashRequested = false;
+    this._wasSlashHeld = false;
 
     // Legacy HUD compatibility fields
     this.ammo = 30;
@@ -48,7 +53,6 @@ export class PlayerController {
     this.keys = new Set();
     this.raycaster = new THREE.Raycaster();
 
-    // Attach ODM Grapple Suit visuals (hip canisters, twin blades, slash arc, cable, lock ring)
     this._attachOdmGearVisuals();
     this._createCableAndReticle();
     this._bindEvents();
@@ -58,22 +62,17 @@ export class PlayerController {
     const suitGroup = new THREE.Group();
     suitGroup.name = 'OdmSuitGear';
 
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0xd4dde6,
-      metalness: 0.82,
-      roughness: 0.22,
-    });
     const canisterMat = new THREE.MeshStandardMaterial({
       color: 0x3b444f,
       metalness: 0.72,
       roughness: 0.35,
     });
-    const bladeGlowMat = new THREE.MeshStandardMaterial({
+    this._bladeGlowMat = new THREE.MeshStandardMaterial({
       color: 0xeef8ff,
       metalness: 0.9,
-      roughness: 0.15,
+      roughness: 0.14,
       emissive: new THREE.Color(0x38b6ff),
-      emissiveIntensity: 0.28,
+      emissiveIntensity: 0.35,
     });
 
     // Dual hip ODM gas & winch canisters
@@ -83,17 +82,30 @@ export class PlayerController {
       box.rotation.x = 0.14;
       box.castShadow = true;
       suitGroup.add(box);
-
-      // Twin ultrahard steel blades held ready at sides
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.09, 1.38), bladeGlowMat);
-      blade.position.set(side * 0.48, 1.12, 0.56);
-      blade.rotation.y = side * -0.18;
-      blade.castShadow = true;
-      suitGroup.add(blade);
     }
 
-    // Sweeping Twin-Blade Slash Arc VFX (flashes bright cyan-white on LMB slash)
-    const arcGeo = new THREE.RingGeometry(1.4, 3.6, 20, 1, -Math.PI * 0.42, Math.PI * 0.84);
+    // Animated Left & Right Twin-Blade Pivots (for mocap-style draw, charge & cross-slash!)
+    const makeBladePivot = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.42, 1.24, 0.12);
+      const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.28, 6), canisterMat);
+      hilt.rotation.x = Math.PI / 2;
+      hilt.position.z = 0.12;
+      pivot.add(hilt);
+
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.10, 1.55), this._bladeGlowMat);
+      blade.position.set(0, 0, 0.92);
+      blade.castShadow = true;
+      pivot.add(blade);
+      suitGroup.add(pivot);
+      return pivot;
+    };
+
+    this._leftBladePivot = makeBladePivot(1);
+    this._rightBladePivot = makeBladePivot(-1);
+
+    // Dual-layer sweeping Twin-Blade Slash Arc VFX (primary + secondary cross-slash)
+    const arcGeo = new THREE.RingGeometry(1.5, 4.1, 24, 1, -Math.PI * 0.48, Math.PI * 0.96);
     this._slashArcMat = new THREE.MeshBasicMaterial({
       color: 0x9be8ff,
       side: THREE.DoubleSide,
@@ -102,10 +114,16 @@ export class PlayerController {
       depthWrite: false,
     });
     this._slashArcMesh = new THREE.Mesh(arcGeo, this._slashArcMat);
-    this._slashArcMesh.position.set(0, 1.25, 1.6);
+    this._slashArcMesh.position.set(0, 1.28, 1.8);
     this._slashArcMesh.rotation.x = Math.PI / 2;
     this._slashArcMesh.visible = false;
     suitGroup.add(this._slashArcMesh);
+
+    this._slashArcMesh2 = new THREE.Mesh(arcGeo, this._slashArcMat);
+    this._slashArcMesh2.position.set(0, 1.28, 1.8);
+    this._slashArcMesh2.rotation.x = Math.PI / 2;
+    this._slashArcMesh2.visible = false;
+    suitGroup.add(this._slashArcMesh2);
 
     this.rig.root.add(suitGroup);
     this._odmGearGroup = suitGroup;
@@ -115,7 +133,6 @@ export class PlayerController {
   }
 
   _createCableAndReticle() {
-    // Steel grapple anchor cable
     const cableGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(),
       new THREE.Vector3(),
@@ -130,7 +147,6 @@ export class PlayerController {
     this._cableLine.visible = false;
     this.scene.add(this._cableLine);
 
-    // 3D cyan lock-on ring showing which Titan Tree / Titan point will be anchored
     const ringGeo = new THREE.RingGeometry(1.1, 1.65, 24);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0x4ef2ff,
@@ -196,13 +212,8 @@ export class PlayerController {
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 0) {
-        this.isFiring = true;
-        this._slashRequested = true;
-      }
-      if (e.button === 2) {
-        this.isGrapplingInput = true;
-      }
+      if (e.button === 0) this.isFiring = true;
+      if (e.button === 2) this.isGrapplingInput = true;
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.isFiring = false;
@@ -269,14 +280,17 @@ export class PlayerController {
     this.yaw = 0;
     this.pitch = -0.05;
     this.slashCooldown = 0;
+    this.slashCooldownMax = stats?.fireInterval || BASE_STATS.SLASH_COOLDOWN;
+    this.isChargingSlash = false;
+    this.slashCharge = 0;
     this.slashAnimTimer = 0;
+    this._wasSlashHeld = false;
     this.gasBoostCooldown = 0;
     this.fovKick = 0;
     this.cameraShake = 0;
     this._cableLine.visible = false;
     this._anchorReticle.visible = false;
 
-    // Immediately snap camera behind player on reset so Play never lingers on the Title Showcase angle
     this.camera.position.set(0.85, this.wallHeight + 2.15, -3.8);
     this.camera.lookAt(0, this.wallHeight + 1.5, 45);
   }
@@ -303,7 +317,7 @@ export class PlayerController {
   }
 
   startReload() {
-    // ODM Twin-Blades don't need magazine reload
+    // ODM Twin-Blades use cooldown & charge instead of reload
   }
 
   getLookDir(out = new THREE.Vector3()) {
@@ -339,22 +353,20 @@ export class PlayerController {
       const dist = Math.hypot(dx, dy, dz);
       if (dist < 6 || dist > maxRange) return;
       const dot = (dx * lookDir.x + dy * lookDir.y + dz * lookDir.z) / dist;
-      if (dot < 0.62) return; // Generous Spider-Man aim-assist cone (~51 deg)
-      const score = dot * 120 - dist * 0.22 + bonus;
+      if (dot < 0.62) return;
+      const score = dot * 120 - dist * 0.2 + bonus;
       if (score > bestScore) {
         bestScore = score;
         best = { pos: new THREE.Vector3(x, y, z), kind };
       }
     };
 
-    // 1. Towering Titan Trees (primary swing anchors!)
     if (treeAnchors) {
       for (const a of treeAnchors) {
         consider(a.x, a.y, a.z, 'tree', 8);
       }
     }
 
-    // 2. Active Titans (upper torso / shoulders / weak point — lets you zip straight in to slash!)
     if (titans) {
       for (const t of titans) {
         if (!t.alive) continue;
@@ -368,7 +380,6 @@ export class PlayerController {
       }
     }
 
-    // 3. Wall parapet anchors (lets you zip back up onto the Wall anytime!)
     for (let wx = -50; wx <= 50; wx += 14) {
       consider(wx, this.wallHeight + 1.2, 2.8, 'wall', 2);
     }
@@ -390,8 +401,8 @@ export class PlayerController {
     }
   ) {
     this._lastStats = stats;
+    this.slashCooldownMax = Math.max(0.55, stats?.fireInterval || BASE_STATS.SLASH_COOLDOWN);
 
-    // Mobile touch drag-to-aim
     if (isActive && touchInput) {
       const { dx, dy } = touchInput.consumeLookDelta();
       if (dx !== 0 || dy !== 0) {
@@ -404,36 +415,21 @@ export class PlayerController {
     if (this.gasBoostCooldown > 0) this.gasBoostCooldown = Math.max(0, this.gasBoostCooldown - dt);
     if (this.slashCooldown > 0) this.slashCooldown = Math.max(0, this.slashCooldown - dt);
 
-    // Emit gas boost steam puff if triggered
     if (this._pendingGasBoostVfx) {
       this._pendingGasBoostVfx = false;
       onGasBoost?.(this.rig.root.position.clone().add(new THREE.Vector3(0, 1.0, 0)));
-    }
-
-    // Update slash arc animation
-    if (this.slashAnimTimer > 0) {
-      this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dt);
-      const p = this.slashAnimTimer / 0.18;
-      this._slashArcMesh.visible = p > 0;
-      this._slashArcMat.opacity = p * 0.85;
-      this._slashArcMesh.rotation.z = this.slashSide * (0.45 - (1 - p) * 1.4);
-      this._slashArcMesh.scale.setScalar(0.85 + (1 - p) * 0.65);
-    } else if (this._slashArcMesh) {
-      this._slashArcMesh.visible = false;
     }
 
     const wantsGrapple = isActive && (this.isGrapplingInput || Boolean(touchInput?.isZooming));
     const bestAnchor = isActive ? this._findBestAnchor(treeAnchors, titans) : null;
     this.grappleTargetPreview = bestAnchor;
 
-    // Manage grapple attach / release
     if (wantsGrapple) {
       if (!this.isGrappling && bestAnchor) {
         this.isGrappling = true;
         this.grapplePoint.copy(bestAnchor.pos);
         this.ropeLength = this.rig.root.position.distanceTo(this.grapplePoint);
         this.onGround = false;
-        // Immediate heroic upward/forward tug on hook attach!
         const toAnchor = this.grapplePoint.clone().sub(this.rig.root.position).normalize();
         this.velocity.addScaledVector(toAnchor, 14);
         this.velocity.y = Math.max(this.velocity.y, 8);
@@ -444,7 +440,6 @@ export class PlayerController {
       this.isGrappling = false;
     }
 
-    // Horizontal directional input (WASD + mobile joystick)
     const forwardXZ = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const rightXZ = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     const inputDir = new THREE.Vector3();
@@ -466,7 +461,6 @@ export class PlayerController {
     let moveSpeed = 0;
 
     if (this.isGrappling) {
-      // Spider-Man / ODM pendulum swing + reel-in physics!
       const toAnchor = this.grapplePoint.clone().sub(pos);
       const dist = Math.max(1.0, toAnchor.length());
       const dirToAnchor = toAnchor.multiplyScalar(1 / dist);
@@ -475,35 +469,29 @@ export class PlayerController {
       const reelForce = (stats.odmReelSpeed || ODM_GEAR.REEL_ACCEL) * reelMult;
       this.velocity.addScaledVector(dirToAnchor, reelForce * dt);
 
-      // Swing steering with WASD around the anchor
       if (inputDir.lengthSq() > 0.01) {
         this.velocity.addScaledVector(inputDir, ODM_GEAR.SWING_STEER_ACCEL * dt);
       }
 
-      // Gravity creates natural pendulum arc
       this.velocity.y -= ODM_GEAR.GRAVITY * 0.72 * dt;
 
-      // Keep rope taut as you swing past the anchor
       const radialSpeed = this.velocity.dot(dirToAnchor);
       if (dist > this.ropeLength && radialSpeed < 0) {
         this.velocity.addScaledVector(dirToAnchor, -radialSpeed * 0.85);
       }
       this.ropeLength = Math.min(this.ropeLength, dist);
 
-      // Auto-release gently when arriving right next to anchor so you vault cleanly over it
       if (dist < 4.8) {
         this.isGrappling = false;
         this.velocity.y = Math.max(this.velocity.y, 12);
       }
     } else if (this.onGround) {
-      // Ground / Wall Parapet walking
       const walkSpeed = stats.moveSpeed || 14.0;
       this.velocity.x = inputDir.x * walkSpeed;
       this.velocity.z = inputDir.z * walkSpeed;
       this.velocity.y = 0;
       moveSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     } else {
-      // Airborne free-flight (Spider-Man airtime + air control)
       this.velocity.y -= ODM_GEAR.GRAVITY * dt;
       if (inputDir.lengthSq() > 0.01) {
         this.velocity.addScaledVector(inputDir, 22 * dt);
@@ -513,18 +501,15 @@ export class PlayerController {
       this.velocity.z *= drag;
     }
 
-    // Cap max aerial velocity for controllable exhilarating flight
     const curSpd = this.velocity.length();
     if (curSpd > ODM_GEAR.MAX_AIR_SPEED) {
       this.velocity.multiplyScalar(ODM_GEAR.MAX_AIR_SPEED / curSpd);
     }
     this.speed = this.velocity.length();
 
-    // Integrate position
     const prevY = pos.y;
     pos.addScaledVector(this.velocity, dt);
 
-    // Battlefield & Wall collision/landing
     const onWallXZ =
       Math.abs(pos.x) <= WORLD.WALL_WIDTH * 0.5 + 1.0 &&
       pos.z >= -WORLD.WALL_DEPTH * 0.5 - 0.5 &&
@@ -538,67 +523,54 @@ export class PlayerController {
       pos.y = 0;
       this.velocity.y = 0;
       this.onGround = true;
-    } else {
-      // Walked off the edge of the wall? Start falling/flying!
-      if (this.onGround && pos.y > 0.5 && !onWallXZ) {
-        this.onGround = false;
+    } else if (this.onGround && pos.y > 0.5 && !onWallXZ) {
+      this.onGround = false;
+    }
+
+    // 2x wider & 2x longer playable valley bounds
+    pos.x = Math.max(-210, Math.min(210, pos.x));
+    pos.z = Math.max(-2.5, Math.min(430, pos.z));
+    pos.y = Math.min(210, pos.y);
+
+    // ── Chargeable Twin-Blade Slash (Hold LMB up to 1.0s to charge, release to unleash; 1.0s cooldown) ──
+    const slashHeld = isActive && (this.isFiring || Boolean(touchInput?.isFiring));
+    if (slashHeld && this.slashCooldown <= 0) {
+      this.isChargingSlash = true;
+      this.slashCharge = Math.min(1.0, this.slashCharge + dt / BASE_STATS.SLASH_MAX_CHARGE);
+    } else if (this.isChargingSlash && (!slashHeld || !isActive)) {
+      // Unleash slash on button release!
+      const chargeRatio = this.slashCharge;
+      this.isChargingSlash = false;
+      this.slashCharge = 0;
+
+      if (isActive && this.slashCooldown <= 0) {
+        this.slashCooldown = this.slashCooldownMax;
+        this.slashAnimDuration = 0.28 + chargeRatio * 0.12;
+        this.slashAnimTimer = this.slashAnimDuration;
+        this.slashAnimCharge = chargeRatio;
+        this.slashSide *= -1;
+
+        const lookDir = this.getLookDir();
+        const lungePower = ODM_GEAR.SLASH_LUNGE_SPEED * (0.45 + chargeRatio * 0.55);
+        if (!this.onGround) {
+          this.velocity.addScaledVector(lookDir, lungePower);
+        }
+        this.addFovKick(2.8 + chargeRatio * 3.8);
+        this.addCameraShake(0.16 + chargeRatio * 0.26);
+
+        onSlash?.({
+          origin: pos.clone().add(new THREE.Vector3(0, 1.25, 0)),
+          forward: lookDir,
+          speed: this.speed,
+          chargeRatio,
+          slashSide: this.slashSide,
+        });
       }
     }
+    this._wasSlashHeld = slashHeld;
 
-    // World bounds (huge playable Titan Tree forest!)
-    pos.x = Math.max(-105, Math.min(105, pos.x));
-    pos.z = Math.max(-2.5, Math.min(205, pos.z));
-    pos.y = Math.min(165, pos.y);
-
-    // ── Twin-Blade Slash Attack (LMB click or mobile SLASH button) ──
-    const wantsSlash =
-      isActive &&
-      (this._slashRequested || this.isFiring || Boolean(touchInput?.isFiring));
-    this._slashRequested = false;
-
-    if (wantsSlash && this.slashCooldown <= 0) {
-      this.slashCooldown = stats.fireInterval || 0.3;
-      this.slashAnimTimer = 0.18;
-      this.slashSide *= -1;
-
-      const lookDir = this.getLookDir();
-      // Crisp forward air-lunge toward aim direction on slash!
-      if (!this.onGround) {
-        this.velocity.addScaledVector(lookDir, ODM_GEAR.SLASH_LUNGE_SPEED * 0.45);
-      }
-      this.addFovKick(2.8);
-      this.addCameraShake(0.16);
-
-      onSlash?.({
-        origin: pos.clone().add(new THREE.Vector3(0, 1.25, 0)),
-        forward: lookDir,
-        speed: this.speed,
-        slashSide: this.slashSide,
-      });
-    }
-
-    // Character orientation & subtle aerial banking tilt
-    this.rig.root.rotation.y = this.yaw;
-    if (!this.onGround) {
-      const sideVel = this.velocity.dot(rightXZ);
-      this.rig.root.rotation.z = THREE.MathUtils.lerp(
-        this.rig.root.rotation.z,
-        THREE.MathUtils.clamp(-sideVel * 0.012, -0.42, 0.42),
-        Math.min(1, dt * 8)
-      );
-      this.rig.root.rotation.x = THREE.MathUtils.lerp(
-        this.rig.root.rotation.x,
-        THREE.MathUtils.clamp(this.speed * 0.007, 0, 0.35),
-        Math.min(1, dt * 8)
-      );
-    } else {
-      this.rig.root.rotation.z = THREE.MathUtils.lerp(this.rig.root.rotation.z, 0, Math.min(1, dt * 12));
-      this.rig.root.rotation.x = THREE.MathUtils.lerp(this.rig.root.rotation.x, 0, Math.min(1, dt * 12));
-    }
-
-    if (this.rig.updateAnim) {
-      this.rig.updateAnim(dt, moveSpeed, this.pitch);
-    }
+    // ── Mocap-Style Full-Body & Twin-Blade Slash Animation ──
+    this._animateBladesAndBody(dt, rightXZ, moveSpeed);
 
     // Update live Grapple Cable & 3D Anchor Lock Reticle
     if (this.isGrappling) {
@@ -630,14 +602,116 @@ export class PlayerController {
       this._anchorReticle.visible = false;
     }
 
-    // Dynamic third-person ODM flight camera
     this._updateCamera(dt);
+  }
+
+  _animateBladesAndBody(dt, rightXZ, moveSpeed) {
+    let bodyYawOffset = 0;
+    let bodyPitchOffset = 0;
+    let bodyRollOffset = 0;
+
+    if (this.slashAnimTimer > 0) {
+      // Explosive Levi-style spinning / sweeping cross-slash animation!
+      this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dt);
+      const t = 1 - this.slashAnimTimer / this.slashAnimDuration; // 0 -> 1
+      const c = this.slashAnimCharge;
+
+      // Full 360° tornado spin on high charge (>=50%), dynamic cross-torso twist on quick slash
+      if (c >= 0.45) {
+        bodyYawOffset = this.slashSide * t * Math.PI * 2.0;
+        bodyPitchOffset = Math.sin(t * Math.PI) * 0.42;
+      } else {
+        bodyYawOffset = this.slashSide * (-0.75 + t * 1.95);
+        bodyPitchOffset = Math.sin(t * Math.PI) * 0.28;
+      }
+      bodyRollOffset = this.slashSide * Math.sin(t * Math.PI) * 0.48;
+
+      // Animate twin blades sweeping wide across the front!
+      const sweep = -1.35 + t * 3.1;
+      if (this._leftBladePivot && this._rightBladePivot) {
+        this._leftBladePivot.rotation.set(-0.35 + Math.sin(t * Math.PI) * 0.5, this.slashSide * sweep, 0.55);
+        this._rightBladePivot.rotation.set(-0.35 - Math.sin(t * Math.PI) * 0.5, -this.slashSide * sweep, -0.55);
+      }
+
+      // Dual-layer glowing Slash Arc VFX
+      const fade = Math.sin(t * Math.PI);
+      const arcScale = (1.0 + c * 1.25) * (0.85 + t * 0.55);
+      this._slashArcMat.color.setHex(c >= 0.65 ? 0xffe27a : 0x9be8ff);
+      this._slashArcMat.opacity = fade * (0.78 + c * 0.22);
+
+      this._slashArcMesh.visible = true;
+      this._slashArcMesh.scale.setScalar(arcScale);
+      this._slashArcMesh.rotation.set(Math.PI / 2 + 0.28, 0, this.slashSide * (0.6 - t * 2.4));
+
+      this._slashArcMesh2.visible = c >= 0.35;
+      this._slashArcMesh2.scale.setScalar(arcScale * 0.92);
+      this._slashArcMesh2.rotation.set(Math.PI / 2 - 0.32, 0, -this.slashSide * (0.6 - t * 2.4));
+
+      this._bladeGlowMat.emissive.setHex(c >= 0.65 ? 0xffc845 : 0x5ce1ff);
+      this._bladeGlowMat.emissiveIntensity = 0.85 + c * 1.2;
+    } else if (this.isChargingSlash) {
+      // Coiled anime draw stance while charging LMB (0..1s)
+      const c = this.slashCharge;
+      bodyYawOffset = -this.slashSide * (0.35 + c * 0.45);
+      bodyPitchOffset = 0.14 + c * 0.16;
+      if (this._leftBladePivot && this._rightBladePivot) {
+        this._leftBladePivot.rotation.set(0.25 + c * 0.3, 1.05 + c * 0.55, 0.45);
+        this._rightBladePivot.rotation.set(0.25 + c * 0.3, -(1.05 + c * 0.55), -0.45);
+      }
+      this._slashArcMesh.visible = false;
+      this._slashArcMesh2.visible = false;
+      this._bladeGlowMat.emissive.setHex(c >= 0.85 ? 0xffd24c : 0x38b6ff);
+      this._bladeGlowMat.emissiveIntensity = 0.45 + c * 1.55;
+    } else {
+      // Natural ODM Scout ready / aerial glide posture (blades swept sleekly back!)
+      const glideSweep = this.onGround ? 0.32 : 0.72;
+      if (this._leftBladePivot && this._rightBladePivot) {
+        this._leftBladePivot.rotation.set(
+          THREE.MathUtils.lerp(this._leftBladePivot.rotation.x, 0.18, dt * 10),
+          THREE.MathUtils.lerp(this._leftBladePivot.rotation.y, glideSweep, dt * 10),
+          THREE.MathUtils.lerp(this._leftBladePivot.rotation.z, 0.25, dt * 10)
+        );
+        this._rightBladePivot.rotation.set(
+          THREE.MathUtils.lerp(this._rightBladePivot.rotation.x, 0.18, dt * 10),
+          THREE.MathUtils.lerp(this._rightBladePivot.rotation.y, -glideSweep, dt * 10),
+          THREE.MathUtils.lerp(this._rightBladePivot.rotation.z, -0.25, dt * 10)
+        );
+      }
+      this._slashArcMesh.visible = false;
+      this._slashArcMesh2.visible = false;
+      this._bladeGlowMat.emissive.setHex(0x38b6ff);
+      this._bladeGlowMat.emissiveIntensity = 0.32;
+    }
+
+    this.rig.root.rotation.y = this.yaw + bodyYawOffset;
+    if (!this.onGround) {
+      const sideVel = this.velocity.dot(rightXZ);
+      this.rig.root.rotation.z = THREE.MathUtils.lerp(
+        this.rig.root.rotation.z,
+        THREE.MathUtils.clamp(-sideVel * 0.012, -0.42, 0.42) + bodyRollOffset,
+        Math.min(1, dt * 10)
+      );
+      this.rig.root.rotation.x = THREE.MathUtils.lerp(
+        this.rig.root.rotation.x,
+        THREE.MathUtils.clamp(this.speed * 0.007, 0, 0.35) + bodyPitchOffset,
+        Math.min(1, dt * 10)
+      );
+    } else {
+      this.rig.root.rotation.z = THREE.MathUtils.lerp(this.rig.root.rotation.z, bodyRollOffset, Math.min(1, dt * 14));
+      this.rig.root.rotation.x = THREE.MathUtils.lerp(this.rig.root.rotation.x, bodyPitchOffset, Math.min(1, dt * 14));
+    }
+
+    if (this.rig.updateAnim) {
+      this.rig.updateAnim(dt, moveSpeed, this.pitch);
+    }
   }
 
   _updateCamera(dt) {
     this.fovKick += (0 - this.fovKick) * Math.min(1, dt * 11);
-    const speedFov = Math.min(16, this.speed * 0.28);
-    const targetFov = 66 + speedFov + this.fovKick;
+    const speedFov = Math.min(16, this.speed * 0.25);
+    // Subtle dramatic zoom-in tension while charging Twin-Blade Slash!
+    const chargeFovPull = this.isChargingSlash ? -this.slashCharge * 6.5 : 0;
+    const targetFov = 66 + speedFov + this.fovKick + chargeFovPull;
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 10);
     this.camera.updateProjectionMatrix();
 

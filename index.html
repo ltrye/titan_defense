@@ -100,38 +100,38 @@
           </div>
         </div>
 
-        <!-- Titan Rage Skill Gauge (Bottom Center) -->
-        <div id="rage-card" class="rage-card">
-          <div class="rage-header">
-            <span id="rage-label" class="rage-label">TITAN RAGE</span>
-            <span id="rage-status" class="rage-status">0%</span>
-          </div>
-          <div class="rage-track">
-            <div id="rage-fill" class="rage-fill"></div>
-          </div>
-        </div>
-
-        <!-- Bottom Weapon & Controls Bar -->
-        <div class="hud-bottom">
-          <div id="controls-hint" class="controls-hint">
-            <span><b>WASD</b></span>
-            <span><b>LMB</b> Slash</span>
-            <span><b>RMB/E</b> Grapple</span>
-            <span><b>SPACE</b> Boost</span>
-            <span><b>Q</b> Rage</span>
-            <span><b>ESC</b></span>
+        <!-- Bottom-Right Round Skill Icons (Slash + Titan Rage) -->
+        <div id="skill-dock" class="skill-dock">
+          <div id="skill-slash-btn" class="skill-orb skill-slash" title="Twin-Blade Slash (Tap or Hold 1s to Charge)">
+            <div id="skill-slash-ring" class="skill-ring"></div>
+            <div class="skill-inner">
+              <svg class="skill-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
+                <path d="M13 19l6-6" />
+                <path d="M16 16l4 4" />
+                <path d="M19 21l2-2" />
+                <path d="M9.5 17.5L21 6V3h-3L6.5 14.5" />
+                <path d="M11 19l-6-6" />
+              </svg>
+              <span id="skill-slash-text" class="skill-sub"></span>
+            </div>
+            <div id="skill-slash-cd" class="skill-cd-mask"></div>
+            <span class="skill-key">LMB</span>
           </div>
 
-          <div id="weapon-card" class="weapon-card">
-            <div id="weapon-name" class="weapon-name"></div>
-            <div id="ammo-display" class="ammo-display">
-              <span id="ammo-current">BLADE</span>
-              <span class="ammo-sep">&bull;</span>
-              <span id="ammo-max">0m/s</span>
+          <div id="skill-rage-btn" class="skill-orb skill-rage" title="Titan Rage (Bone Titan)">
+            <div id="skill-rage-ring" class="skill-ring"></div>
+            <div class="skill-inner">
+              <svg class="skill-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2c1.5 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.5-3 1.5-4.5" />
+                <path d="M12 22c4.5 0 7-3.2 7-7.5 0-3.2-1.8-5.8-3.5-7.5" />
+                <path d="M12 22c-4.5 0-7-3.2-7-7.5 0-2.8 1.4-5.2 3-7" />
+                <circle cx="9.5" cy="14" r="1" fill="currentColor" />
+                <circle cx="14.5" cy="14" r="1" fill="currentColor" />
+              </svg>
+              <span id="skill-rage-text" class="skill-sub">0%</span>
             </div>
-            <div id="reload-bar-track" class="reload-track hidden">
-              <div id="reload-bar-fill" class="reload-fill"></div>
-            </div>
+            <span class="skill-key">Q</span>
           </div>
         </div>
 
@@ -194,11 +194,21 @@
         </div>
       </div>
 
-      <!-- Pause Overlay -->
+      <!-- Pause / Settings Overlay (includes Key Map) -->
       <div id="pause-overlay" class="overlay hidden">
-        <div class="panel compact-panel">
+        <div class="panel compact-panel settings-panel">
+          <div class="eyebrow">SETTINGS &amp; CONTROLS</div>
           <h2>PAUSED</h2>
-          <p class="subtitle">Click Resume to lock aim and return to the parapet.</p>
+          <div class="keymap-grid">
+            <div class="keymap-row"><span class="keymap-key">WASD</span><span class="keymap-desc">Move / Steer Aerial Swing</span></div>
+            <div class="keymap-row"><span class="keymap-key">LMB</span><span class="keymap-desc">Slash (Hold 1s to Charge) / Bone Punch</span></div>
+            <div class="keymap-row"><span class="keymap-key">RMB / E</span><span class="keymap-desc">Hold to Grapple Titan Trees &amp; Titans</span></div>
+            <div class="keymap-row"><span class="keymap-key">SPACE</span><span class="keymap-desc">Jump / Mid-Air ODM Gas Boost</span></div>
+            <div class="keymap-row"><span class="keymap-key">SHIFT</span><span class="keymap-desc">Fast Winch Reel-In</span></div>
+            <div class="keymap-row"><span class="keymap-key">Q</span><span class="keymap-desc">Activate Bone Titan Rage (at 100%)</span></div>
+            <div class="keymap-row"><span class="keymap-key">F / RMB</span><span class="keymap-desc">Bone Titan Skill 1: Grab &amp; Throw</span></div>
+            <div class="keymap-row"><span class="keymap-key">ESC</span><span class="keymap-desc">Open / Close Settings</span></div>
+          </div>
           <div class="btn-row">
             <button id="btn-resume" class="btn-primary">RESUME</button>
             <button id="btn-restart-pause" class="btn-secondary">RESTART DAY 1</button>

@@ -19,17 +19,17 @@ export function createSceneContext(canvas) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xc4926a);
-  scene.fog = new THREE.FogExp2(0xc4926a, 0.0044);
+  scene.fog = new THREE.FogExp2(0xc4926a, 0.0021);
 
   const camera = new THREE.PerspectiveCamera(
     62,
     window.innerWidth / window.innerHeight,
     0.2,
-    560
+    1150
   );
 
   // Sky Dome gradient shader for dramatic golden-hour siege atmosphere
-  const skyGeo = new THREE.SphereGeometry(460, 24, 16);
+  const skyGeo = new THREE.SphereGeometry(960, 24, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,

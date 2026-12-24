@@ -48,17 +48,17 @@ export function createWallTown(scene) {
     emissiveIntensity: 0.5,
   });
 
-  // 1. Ground plane (Battlefield + Town + The Mist)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(620, 660), groundMat);
+  // 1. Ground plane (2x wider & 2x longer Battlefield + Town + The Mist)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1240, 1320), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.z = 50;
+  ground.position.z = 210;
   ground.receiveShadow = true;
   group.add(ground);
 
   // Dirt road leading out of The Mist straight to the Main Gate
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(16, 260), roadMat);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(20, 520), roadMat);
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0.03, 120);
+  road.position.set(0, 0.03, 250);
   road.receiveShadow = true;
   group.add(road);
 
@@ -381,31 +381,31 @@ export function createWallTown(scene) {
     return tree;
   }
 
-  // Towering "Titan Trees" (Baobab silhouette — ~46m–64m tall on Day 1, growing daily with Titans!)
+  // Towering "Titan Trees" (Baobab silhouette — 2x lower density spread across the 2x wider & 2x longer valley!)
   const treePlacements = [];
-  // 14 inner swing-corridor Titan Trees flanking the approach road (|x| >= 22, z >= 34)
-  for (let z = 34; z <= 178; z += 24) {
+  // 14 inner swing-corridor Titan Trees flanking the long approach road (spacing ~52m, wide open corridor)
+  for (let z = 48; z <= 368; z += 52) {
     for (const side of [-1, 1]) {
-      const tx = side * (22 + rand() * 14);
-      const tz = z + (rand() - 0.5) * 9;
+      const tx = side * (32 + rand() * 24);
+      const tz = z + (rand() - 0.5) * 18;
       treePlacements.push({
         x: tx,
         z: tz,
-        baseHeight: 46 + rand() * 16,
+        baseHeight: 48 + rand() * 18,
         rotY: rand() * Math.PI * 2,
         variant: Math.floor(rand() * 5),
       });
     }
   }
-  // 14 outer valley Titan Trees framing the horizon
-  for (let i = 0; i < 14; i++) {
+  // 16 outer valley Titan Trees spread wide across x ∈ [-185, 185], z ∈ [52, 370]
+  for (let i = 0; i < 16; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const tx = side * (46 + rand() * 52);
-    const tz = 34 + rand() * 150;
+    const tx = side * (74 + rand() * 110);
+    const tz = 52 + rand() * 320;
     treePlacements.push({
       x: tx,
       z: tz,
-      baseHeight: 48 + rand() * 18,
+      baseHeight: 50 + rand() * 20,
       rotY: rand() * Math.PI * 2,
       variant: Math.floor(rand() * 5),
     });
@@ -621,14 +621,14 @@ export function createWallTown(scene) {
 
   const mistWallCurtains = [];
   const curtainConfigs = [
-    { z: 178, h: 68, opacity: 0.34, speedX: 0.011, color: 0xe6cbb6 },
-    { z: 200, h: 86, opacity: 0.52, speedX: -0.008, color: 0xdcc0ae },
-    { z: 222, h: 105, opacity: 0.72, speedX: 0.006, color: 0xd0b4a6 },
+    { z: 360, h: 95, opacity: 0.34, speedX: 0.011, color: 0xe6cbb6 },
+    { z: 404, h: 120, opacity: 0.52, speedX: -0.008, color: 0xdcc0ae },
+    { z: 448, h: 145, opacity: 0.72, speedX: 0.006, color: 0xd0b4a6 },
   ];
 
   for (const cfg of curtainConfigs) {
     const tex = createMistWallTexture();
-    tex.repeat.set(2.5, 1);
+    tex.repeat.set(4.5, 1);
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       color: cfg.color,
@@ -636,16 +636,16 @@ export function createWallTown(scene) {
       opacity: cfg.opacity,
       depthWrite: false,
       side: THREE.DoubleSide,
-      fog: false, // Keep The Mist glowing eerily on the horizon!
+      fog: false,
     });
-    const curtain = new THREE.Mesh(new THREE.PlaneGeometry(460, cfg.h), mat);
+    const curtain = new THREE.Mesh(new THREE.PlaneGeometry(920, cfg.h), mat);
     curtain.position.set(0, cfg.h * 0.46, cfg.z);
     curtain.renderOrder = 4;
     group.add(curtain);
     mistWallCurtains.push({ tex, speedX: cfg.speedX });
   }
 
-  // Churning volumetric mist banks along the front edge of The Mist (z = 172..226)
+  // Churning volumetric mist banks along the front edge of The Mist (z = 352..452)
   for (let i = 0; i < 20; i++) {
     const mat = new THREE.SpriteMaterial({
       map: wispTex,
@@ -656,11 +656,11 @@ export function createWallTown(scene) {
       fog: false,
     });
     const sprite = new THREE.Sprite(mat);
-    const wx = (rand() - 0.5) * 260;
-    const wz = 172 + rand() * 54;
-    const wy = 14 + rand() * 28;
-    const scaleX = 68 + rand() * 52;
-    const scaleY = 34 + rand() * 28;
+    const wx = (rand() - 0.5) * 520;
+    const wz = 352 + rand() * 100;
+    const wy = 18 + rand() * 38;
+    const scaleX = 110 + rand() * 75;
+    const scaleY = 48 + rand() * 36;
     sprite.position.set(wx, wy, wz);
     sprite.scale.set(scaleX, scaleY, 1);
     sprite.renderOrder = 5;
@@ -675,11 +675,11 @@ export function createWallTown(scene) {
 
   // Distant mountain ridge silhouette looming behind The Mist
   const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x5c5856, roughness: 0.98 });
-  for (let i = -5; i <= 5; i++) {
-    const h = 48 + (Math.abs(i * 19) % 42);
-    const r = 40 + (Math.abs(i * 11) % 28);
+  for (let i = -7; i <= 7; i++) {
+    const h = 76 + (Math.abs(i * 19) % 58);
+    const r = 68 + (Math.abs(i * 11) % 38);
     const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), ridgeMat);
-    peak.position.set(i * 46 + (i % 2) * 14, h / 2 - 2, 268 + Math.abs(i) * 5);
+    peak.position.set(i * 76 + (i % 2) * 18, h / 2 - 2, 520 + Math.abs(i) * 8);
     group.add(peak);
   }
 

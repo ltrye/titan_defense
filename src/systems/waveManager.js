@@ -85,30 +85,30 @@ export class WaveManager {
         mass: (cfg.mass || 1.2) * Math.pow(sizeScale, 0.5),
       };
 
-      // Pick a well-spaced X position inside The Mist so Titans never spawn clipping into each other
+      // Pick a well-spaced X position inside The Mist (2x wider map)
       let spawnX = 0;
       if (!cfg.isBoss) {
-        const rangeX = typeKey === 'wall' ? 28 : 88;
+        const rangeX = typeKey === 'wall' ? 56 : 176;
         let bestX = (Math.random() - 0.5) * rangeX;
         let bestMinDist = -1;
         for (let attempt = 0; attempt < 8; attempt++) {
           const candX = (Math.random() - 0.5) * rangeX;
           let minDist = Infinity;
           for (const other of activeTitans) {
-            if (!other.alive || other.root.position.z < 120) continue;
+            if (!other.alive || other.root.position.z < 240) continue;
             minDist = Math.min(minDist, Math.abs(other.root.position.x - candX));
           }
           if (minDist > bestMinDist) {
             bestMinDist = minDist;
             bestX = candX;
           }
-          if (minDist >= 26) break;
+          if (minDist >= 34) break;
         }
         spawnX = bestX;
       }
 
       const spawnZ = cfg.isBoss
-        ? 212
+        ? 420
         : WORLD.SPAWN_Z_MIN + Math.random() * (WORLD.SPAWN_Z_MAX - WORLD.SPAWN_Z_MIN);
 
       const titan = new Titan(

@@ -15,17 +15,13 @@ export class HudController {
       gateStatusText: document.getElementById('gate-status-text'),
       dayNumber: document.getElementById('day-number'),
       titansLeft: document.getElementById('titans-left'),
-      weaponName: document.getElementById('weapon-name'),
-      ammoDisplay: document.getElementById('ammo-display'),
-      ammoCurrent: document.getElementById('ammo-current'),
-      ammoMax: document.getElementById('ammo-max'),
-      reloadTrack: document.getElementById('reload-bar-track'),
-      reloadFill: document.getElementById('reload-bar-fill'),
-      controlsHint: document.getElementById('controls-hint'),
-      rageCard: document.getElementById('rage-card'),
-      rageLabel: document.getElementById('rage-label'),
-      rageStatus: document.getElementById('rage-status'),
-      rageFill: document.getElementById('rage-fill'),
+      skillSlashBtn: document.getElementById('skill-slash-btn'),
+      skillSlashRing: document.getElementById('skill-slash-ring'),
+      skillSlashCd: document.getElementById('skill-slash-cd'),
+      skillSlashText: document.getElementById('skill-slash-text'),
+      skillRageBtn: document.getElementById('skill-rage-btn'),
+      skillRageRing: document.getElementById('skill-rage-ring'),
+      skillRageText: document.getElementById('skill-rage-text'),
       skillPrompt: document.getElementById('titan-skill-prompt'),
       skillPromptTitle: document.getElementById('skill-prompt-title'),
       skillPromptTimer: document.getElementById('skill-prompt-timer'),
@@ -112,51 +108,60 @@ export class HudController {
     this.el.titansLeft.textContent = String(titansRemaining);
 
     const inBoneMode = Boolean(rageInfo?.active);
-    if (inBoneMode) {
-      this.el.weaponName.textContent = '';
-      this.el.ammoCurrent.textContent = 'BONE';
-      this.el.ammoMax.textContent = '';
-      const sep = this.el.ammoDisplay.querySelector('.ammo-sep');
-      if (sep) sep.style.display = 'none';
-      this.el.reloadTrack.classList.add('hidden');
-      this.el.controlsHint.innerHTML =
-        '<span><b>WASD</b></span><span><b>LMB</b> Punch</span><span><b>F</b> Throw</span><span><b>ESC</b></span>';
-    } else {
-      this.el.weaponName.textContent = '';
-      const spd = Math.round(player.speed || 0);
-      this.el.ammoCurrent.textContent = player.isGrappling
-        ? 'SWING'
-        : player.grappleTargetPreview
-          ? 'LOCK'
-          : 'BLADE';
-      this.el.ammoMax.textContent = `${spd}m/s`;
-      const sep = this.el.ammoDisplay.querySelector('.ammo-sep');
-      if (sep) {
-        sep.textContent = '•';
-        sep.style.display = '';
+
+    // 1. Round Slash Skill Icon (1.0s cooldown sweep + 1.0s charge ring)
+    if (this.el.skillSlashBtn) {
+      const cdMax = Math.max(0.1, player.slashCooldownMax || 1.0);
+      const cdLeft = Math.max(0, player.slashCooldown || 0);
+      const cdRatio = Math.min(1, cdLeft / cdMax);
+      const charging = !inBoneMode && Boolean(player.isChargingSlash);
+      const chargePct = Math.round((player.slashCharge || 0) * 100);
+
+      this.el.skillSlashBtn.classList.toggle('charging', charging);
+      this.el.skillSlashBtn.classList.toggle('on-cooldown', !inBoneMode && cdLeft > 0.02);
+
+      if (this.el.skillSlashCd) {
+        const deg = Math.round(cdRatio * 360);
+        this.el.skillSlashCd.style.background =
+          !inBoneMode && cdLeft > 0.02
+            ? `conic-gradient(rgba(8, 10, 14, 0.78) ${deg}deg, transparent ${deg}deg)`
+            : 'none';
       }
-      this.el.controlsHint.innerHTML =
-        '<span><b>WASD</b></span><span><b>LMB</b> Slash</span><span><b>RMB/E</b> Grapple</span><span><b>SPACE</b> Boost</span><span><b>Q</b> Rage</span><span><b>ESC</b></span>';
-      this.el.reloadTrack.classList.add('hidden');
+      if (this.el.skillSlashRing) {
+        const ringDeg = charging ? Math.round((player.slashCharge || 0) * 360) : Math.round((1 - cdRatio) * 360);
+        const ringCol = charging && chargePct >= 85 ? '#ffd447' : charging ? '#66e8ff' : '#4ec9ff';
+        this.el.skillSlashRing.style.background = `conic-gradient(${ringCol} ${ringDeg}deg, rgba(255,255,255,0.12) ${ringDeg}deg)`;
+      }
+      if (this.el.skillSlashText) {
+        if (inBoneMode) {
+          this.el.skillSlashText.textContent = 'PUNCH';
+        } else if (charging) {
+          this.el.skillSlashText.textContent = `${chargePct}%`;
+        } else if (cdLeft > 0.05) {
+          this.el.skillSlashText.textContent = `${cdLeft.toFixed(1)}s`;
+        } else {
+          this.el.skillSlashText.textContent = '';
+        }
+      }
     }
 
-    // Titan Rage Gauge & Vignette
-    if (rageInfo && this.el.rageCard) {
+    // 2. Round Titan Rage Skill Icon (radial progress + ready pulse + active countdown)
+    if (rageInfo && this.el.skillRageBtn) {
       const pct = Math.max(0, Math.min(100, rageInfo.ratio * 100));
-      this.el.rageFill.style.width = `${pct}%`;
-      this.el.rageCard.classList.toggle('ready', rageInfo.ready && !rageInfo.active);
-      this.el.rageCard.classList.toggle('active', rageInfo.active);
-      this.el.rageVignette.classList.toggle('active', rageInfo.active);
-
-      if (rageInfo.active) {
-        this.el.rageLabel.textContent = 'BONE';
-        this.el.rageStatus.textContent = `${rageInfo.timeLeft.toFixed(1)}s`;
-      } else if (rageInfo.ready) {
-        this.el.rageLabel.textContent = 'RAGE';
-        this.el.rageStatus.textContent = rageInfo.isTouch ? 'READY' : '[Q]';
-      } else {
-        this.el.rageLabel.textContent = 'RAGE';
-        this.el.rageStatus.textContent = `${Math.floor(pct)}%`;
+      const deg = Math.round((pct / 100) * 360);
+      const ringCol = rageInfo.active ? '#fff0b3' : rageInfo.ready ? '#ffd447' : '#ff6b2b';
+      if (this.el.skillRageRing) {
+        this.el.skillRageRing.style.background = `conic-gradient(${ringCol} ${deg}deg, rgba(255,255,255,0.12) ${deg}deg)`;
+      }
+      this.el.skillRageBtn.classList.toggle('ready', rageInfo.ready && !rageInfo.active);
+      this.el.skillRageBtn.classList.toggle('active', rageInfo.active);
+      if (this.el.skillRageText) {
+        this.el.skillRageText.textContent = rageInfo.active
+          ? `${rageInfo.timeLeft.toFixed(1)}s`
+          : `${Math.floor(pct)}%`;
+      }
+      if (this.el.rageVignette) {
+        this.el.rageVignette.classList.toggle('active', rageInfo.active);
       }
     }
 

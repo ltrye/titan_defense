@@ -20,7 +20,8 @@ function createSkinnedTitanRig(titanId, config) {
     m.emissive ? m.emissive.clone() : new THREE.Color(0x000000)
   );
 
-  // Scale model to exact Titan height and seat feet flush on y = 0
+  // Scale model to exact Titan height and align feet flush on y = 0 using actual skeleton bones
+  // (SkinnedMesh geometry.boundingBox can differ from skinned bind pose — e.g. attack_titan.glb)
   const baseScale = config.height / rawHeight;
   const widthMult = isIronWall ? 1.12 : 1.0;
   const depthMult = isIronWall ? 1.08 : 1.0;
@@ -33,6 +34,49 @@ function createSkinnedTitanRig(titanId, config) {
 
   // Resolve canonical humanoid skeleton bones (works across Mixamo & Blender rigs)
   const bones = resolveHumanoidBones(model);
+
+  // Measure actual world Y of feet & head in bind pose to guarantee zero ground clipping!
+  root.updateMatrixWorld(true);
+  if (bones.leftFoot || bones.rightFoot) {
+    const lf = new THREE.Vector3();
+    const rf = new THREE.Vector3();
+    const footYs = [];
+    if (bones.leftFoot) {
+      bones.leftFoot.getWorldPosition(lf);
+      footYs.push(lf.y);
+    }
+    if (bones.rightFoot) {
+      bones.rightFoot.getWorldPosition(rf);
+      footYs.push(rf.y);
+    }
+    const minFootY = Math.min(...footYs);
+    if (bones.head) {
+      const hp = new THREE.Vector3();
+      bones.head.getWorldPosition(hp);
+      const boneSpanY = hp.y - minFootY;
+      // If local geometry boundingBox disagreed with actual skeleton height, rescale accurately
+      if (boneSpanY > 0.5 && (boneSpanY < config.height * 0.65 || boneSpanY > config.height * 1.15)) {
+        const fixMult = (config.height * 0.88) / boneSpanY;
+        model.scale.multiplyScalar(fixMult);
+        root.updateMatrixWorld(true);
+        footYs.length = 0;
+        if (bones.leftFoot) {
+          bones.leftFoot.getWorldPosition(lf);
+          footYs.push(lf.y);
+        }
+        if (bones.rightFoot) {
+          bones.rightFoot.getWorldPosition(rf);
+          footYs.push(rf.y);
+        }
+      }
+    }
+    const finalFootY = Math.min(...footYs);
+    // Foot ankle bone sits ~3.5% of Titan height above the sole of the foot
+    const soleTargetY = config.height * 0.035;
+    model.position.y += soleTargetY - finalFootY;
+    root.updateMatrixWorld(true);
+  }
+
   const boneCtrl = createModelSpaceBoneController(root, bones);
 
   // Measure actual world scale of skeleton bones for accurately sized attachments/hitboxes
@@ -515,20 +559,8 @@ function createSkinnedTitanRig(titanId, config) {
     hpSprite,
     updateHealthBar,
     updateProceduralPose,
-    setHitFlash(intensity) {
-      for (let i = 0; i < materials.length; i++) {
-        const m = materials[i];
-        if (!m.emissive) continue;
-        const base = baseEmissives[i];
-        m.emissive.setRGB(
-          base.r + intensity * 0.52,
-          base.g + intensity * 0.14,
-          base.b + intensity * 0.08
-        );
-      }
-      if (ironMat) {
-        ironMat.emissive.setRGB(intensity * 0.18, intensity * 0.24, intensity * 0.32);
-      }
+    setHitFlash() {
+      // Blood & impact particles provide hit feedback without tinting the Titan model orange
     },
   };
 }

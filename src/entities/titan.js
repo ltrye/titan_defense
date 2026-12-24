@@ -748,8 +748,8 @@ export class Titan {
             }
           }
         }
-        this.root.position.x = Math.max(-72, Math.min(72, this.root.position.x));
-        this.root.position.z = Math.max(12, Math.min(238, this.root.position.z));
+        this.root.position.x = Math.max(-185, Math.min(185, this.root.position.x));
+        this.root.position.z = Math.max(12, Math.min(475, this.root.position.z));
         this._animateWalk(dt, context);
       } else {
         // In attack range

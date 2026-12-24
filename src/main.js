@@ -248,26 +248,27 @@ class TitanDefenseGame {
     }
   }
 
-  _handlePlayerSlash({ origin, forward, speed = 0 }) {
-    audio.playBonePunch(false, false);
+  _handlePlayerSlash({ origin, forward, speed = 0, chargeRatio = 0 }) {
+    audio.playBonePunch(chargeRatio >= 0.5, chargeRatio >= 0.85);
 
-    // Bright cyan-steel slash spark arc in front of player
-    const slashCenter = origin.clone().addScaledVector(forward, 4.2);
+    // Bright cyan-steel (or molten gold when charged!) slash spark arc in front of player
+    const slashCenter = origin.clone().addScaledVector(forward, 4.5);
     this.particles.spawnBurst(slashCenter, {
-      count: 10,
-      color: 0xb8f2ff,
-      speed: 18,
-      size: 0.26,
+      count: Math.round(10 + chargeRatio * 14),
+      color: chargeRatio >= 0.65 ? 0xffd866 : 0xb8f2ff,
+      speed: 18 + chargeRatio * 12,
+      size: 0.26 + chargeRatio * 0.18,
       gravity: 4,
-      life: 0.18,
+      life: 0.2 + chargeRatio * 0.12,
       normal: forward,
       spread: 1.0,
     });
 
-    // Momentum bonus: swinging faster through Titan Trees makes your Twin-Blade Slash hit harder!
+    // Momentum + Charge bonus: 1.0s full charge unleashes up to 2.65x slash damage & 1.55x reach!
     const speedMult = 1 + Math.min(0.65, (speed / 55) * 0.65);
-    const slashDmg = Math.round(this.state.playerDamage * speedMult);
-    const slashRange = this.state.rifleRange || 18.5;
+    const chargeMult = 1 + chargeRatio * BASE_STATS.SLASH_CHARGE_DMG_BONUS;
+    const slashDmg = Math.round(this.state.playerDamage * speedMult * chargeMult);
+    const slashRange = (this.state.rifleRange || BASE_STATS.SLASH_RANGE) * (1 + chargeRatio * 0.55);
 
     // Find best Titan target (prioritizing active Weak Point or exposed Damaged Knee within slash arc!)
     let bestHit = null;

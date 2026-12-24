@@ -604,9 +604,9 @@ export class BoneTitanController {
       this.root.position.add(move);
     }
 
-    // Keep Bone Titan in front of the wall on the battlefield
-    this.root.position.x = Math.max(-68, Math.min(68, this.root.position.x));
-    this.root.position.z = Math.max(14, Math.min(170, this.root.position.z));
+    // Keep Bone Titan in front of the wall on the 2x larger battlefield
+    this.root.position.x = Math.max(-165, Math.min(165, this.root.position.x));
+    this.root.position.z = Math.max(14, Math.min(390, this.root.position.z));
     this.root.position.y = 0;
 
     // Pulse molten rage glow on pure bone fists
