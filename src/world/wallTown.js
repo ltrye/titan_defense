@@ -270,24 +270,45 @@ export function createWallTown(scene) {
     });
   }
 
+  // Towering "Titan Trees" — colossal Attack-on-Titan giant forest with clear aerial swing corridors!
+  // Slender trunks & towering height (~44m–64m on Day 1) keep the central road & approaching Titans clearly visible.
   const treePlacements = [];
-  for (let i = 0; i < 58; i++) {
-    const tx = (rand() - 0.5) * 220;
-    const tz = 24 + rand() * 160;
-    if (Math.abs(tx) < 16) continue;
+  // Inner swing-corridor Titan Trees flanking the approach road (|x| >= 22, z >= 32)
+  for (let z = 34; z <= 178; z += 28) {
+    for (const side of [-1, 1]) {
+      const tx = side * (22 + rand() * 14);
+      const tz = z + (rand() - 0.5) * 10;
+      treePlacements.push({
+        x: tx,
+        z: tz,
+        scale: 14.5 + rand() * 4.5,
+        rotY: rand() * Math.PI * 2,
+        variant: Math.floor(rand() * 3),
+      });
+    }
+  }
+  // Outer forest of colossal Titan Trees across the valley
+  for (let i = 0; i < 42; i++) {
+    const tx = (rand() - 0.5) * 215;
+    const tz = 34 + rand() * 160;
+    if (Math.abs(tx) < 34) continue;
     treePlacements.push({
       x: tx,
       z: tz,
-      scale: 2.8 + rand() * 2.1, // ~8.5m - 15.5m trees -> towering 22.4m wall & 34m-72m titans look massive!
+      scale: 14.0 + rand() * 5.5,
       rotY: rand() * Math.PI * 2,
       variant: Math.floor(rand() * 3),
     });
   }
 
+  let currentTreeDayScale = 1.0;
+  const titanTreeNodes = [];
+
   function populateEnvironmentProps() {
     while (envPropsGroup.children.length > 0) {
       envPropsGroup.remove(envPropsGroup.children[0]);
     }
+    titanTreeNodes.length = 0;
 
     for (const rp of rockPlacements) {
       const rockGlb = cloneRockModel(rp.variant);
@@ -308,25 +329,37 @@ export function createWallTown(scene) {
     }
 
     for (const tp of treePlacements) {
+      const effScale = tp.scale * currentTreeDayScale;
       const treeGlb = cloneTreeModel(tp.variant);
+      let node;
       if (treeGlb) {
         treeGlb.position.set(tp.x, 0, tp.z);
         treeGlb.rotation.y = tp.rotY;
-        treeGlb.scale.setScalar(tp.scale);
+        // Sleek towering proportions (narrower canopy footprint, massive vertical height!)
+        treeGlb.scale.set(effScale * 0.66, effScale, effScale * 0.66);
         envPropsGroup.add(treeGlb);
+        node = treeGlb;
       } else {
         const tree = new THREE.Group();
         tree.position.set(tp.x, 0, tp.z);
-        const s = tp.scale * 0.34;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.55 * s, 3.5 * s, 6), trunkMat);
-        trunk.position.y = 1.75 * s;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 1.45, 6), trunkMat);
+        trunk.position.y = 0.725;
         tree.add(trunk);
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.3 * s, 7.5 * s, 7), foliageMat);
-        cone.position.y = 6.5 * s;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.25, 7), foliageMat);
+        cone.position.y = 2.05;
         cone.castShadow = true;
         tree.add(cone);
+        tree.scale.set(effScale * 0.66, effScale, effScale * 0.66);
         envPropsGroup.add(tree);
+        node = tree;
       }
+      titanTreeNodes.push({
+        node,
+        x: tp.x,
+        z: tp.z,
+        baseScale: tp.scale,
+        baseHeight: tp.scale * 3.15,
+      });
     }
   }
 
@@ -564,6 +597,24 @@ export function createWallTown(scene) {
       wallVerticalGroup.scale.y = ratio;
       wallTopGroup.position.y = targetH - H;
       this.gatePosition.y = GH * ratio * 0.45;
+    },
+    setTitanTreeScale(daySizeScale) {
+      currentTreeDayScale = Math.max(1.0, daySizeScale || 1.0);
+      for (const t of titanTreeNodes) {
+        const eff = t.baseScale * currentTreeDayScale;
+        t.node.scale.set(eff * 0.66, eff, eff * 0.66);
+      }
+    },
+    getGrappleAnchors() {
+      const anchors = [];
+      for (const t of titanTreeNodes) {
+        const curH = t.baseHeight * currentTreeDayScale;
+        anchors.push(
+          { x: t.x, y: curH * 0.58, z: t.z, kind: 'tree' },
+          { x: t.x, y: curH * 0.80, z: t.z, kind: 'tree' }
+        );
+      }
+      return anchors;
     },
     upgradeEnvironmentProps() {
       populateEnvironmentProps();

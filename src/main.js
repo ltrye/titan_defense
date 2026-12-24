@@ -71,7 +71,7 @@ class TitanDefenseGame {
     this.touchControls = new TouchControls(this.canvas, {
       onReload: () => {
         if (this.mode === 'playing' && !this.rageActive) {
-          this.player.startReload(this.state, () => audio.playReload());
+          this.player._triggerJumpOrGasBoost();
         }
       },
       onPause: () => {
@@ -185,7 +185,7 @@ class TitanDefenseGame {
         } else if (this.mode === 'paused') {
           this._resumeGame();
         }
-      } else if ((e.code === 'KeyQ' || e.code === 'KeyE') && this.mode === 'playing') {
+      } else if (e.code === 'KeyQ' && this.mode === 'playing') {
         this._tryActivateTitanRage();
       } else if (e.code === 'KeyF' && this.mode === 'playing' && this.rageActive) {
         this._tryUseBoneThrowSkill();
@@ -206,7 +206,9 @@ class TitanDefenseGame {
     this.touchControls.reset();
     this.state = createFreshRunState();
     this.wallTown.setWallHeight(this.state.wallHeight);
+    this.wallTown.setTitanTreeScale(1.0);
     this.wallTown.setGateHealthRatio(1);
+    this.boneTitan.setDayScale(1.0);
     this.squad.setWallHeight(this.state.wallHeight);
     this.squad.setSoldierCount(this.state.soldierCount);
     this.player.reset(this.state);
@@ -222,191 +224,206 @@ class TitanDefenseGame {
 
   _beginDay(day) {
     this.state.day = day;
+    // Daily Titan mutation: enemy Titans, Titan Trees, and Player's Bone Titan all grow together!
+    const dayScale = getTitanSizeScaleForDay(day);
+    this.wallTown.setTitanTreeScale(dayScale);
+    this.boneTitan.setDayScale(dayScale);
     this.waves.startDay(day);
     this.mode = 'playing';
     this.hud.showScreen('playing');
     if (day % 5 !== 0) {
-      this.hud.showAlert(`DAY ${day} — DEFEND THE WALL!`, 2600);
+      this.hud.showAlert(`DAY ${day} — TITAN MUTATION (${dayScale.toFixed(2)}× SCALE)`, 2600);
     }
     if (!this.touchControls.enabled) {
       this.player.requestPointerLock();
     }
   }
 
-  _handlePlayerFire() {
-    audio.playRifleShot(true);
-    const muzzlePos = this.player.getMuzzleWorldPos();
-    this.particles.spawnMuzzleFlash(muzzlePos);
-    this.particles.spawnShellCasing(
-      this.player.getEjectionWorldPos(),
-      this.player.getRightDir()
-    );
+  _handlePlayerSlash({ origin, forward, speed = 0 }) {
+    audio.playBonePunch(false, false);
 
-    const raycaster = this.player.getAimRay();
-    raycaster.far = this.state.rifleRange;
+    // Bright cyan-steel slash spark arc in front of player
+    const slashCenter = origin.clone().addScaledVector(forward, 4.2);
+    this.particles.spawnBurst(slashCenter, {
+      count: 10,
+      color: 0xb8f2ff,
+      speed: 18,
+      size: 0.26,
+      gravity: 4,
+      life: 0.18,
+      normal: forward,
+      spread: 1.0,
+    });
 
-    // Collect all active titan hitboxes (damaged knee & weak point hitboxes included)
-    const targets = [];
+    // Momentum bonus: swinging faster through Titan Trees makes your Twin-Blade Slash hit harder!
+    const speedMult = 1 + Math.min(0.65, (speed / 55) * 0.65);
+    const slashDmg = Math.round(this.state.playerDamage * speedMult);
+    const slashRange = this.state.rifleRange || 18.5;
+
+    // Find best Titan target (prioritizing active Weak Point or exposed Damaged Knee within slash arc!)
+    let bestHit = null;
+    let bestPriority = -1;
+    let bestDist = Infinity;
+
     for (const titan of this.titans) {
-      if (!titan.alive) continue;
-      targets.push(...titan.getRaycastTargets());
-    }
+      if (!titan.alive || titan.state === 'grabbed') continue;
 
-    const hits = raycaster.intersectObjects(targets, false);
-    if (hits.length > 0) {
-      // Prioritize exposed damaged knees or weak points if ray passes through closely
-      const kneeHit = hits.find((h) => h.object.userData.isDamagedKnee);
-      const wpHit = hits.find((h) => h.object.userData.isWeakPoint);
-      const hit = kneeHit || wpHit || hits[0];
-      const { titanId, partName, isWeakPoint, isDamagedKnee } = hit.object.userData;
-      const titan = this.titans.find((t) => t.id === titanId);
-
-      // Compute outward world-space surface normal for directional impact sparks/flesh
-      const worldNormal = hit.face
-        ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
-        : raycaster.ray.direction.clone().negate();
-
-      this.particles.spawnTracer(
-        muzzlePos,
-        hit.point,
-        isWeakPoint || isDamagedKnee ? 0xffe066 : 0xffe8a8,
-        true
-      );
-
-      if (titan && titan.alive) {
-        const impactScale = titan.config.height / 28;
-        const res = titan.takeDamage(
-          this.state.playerDamage,
-          partName,
-          Boolean(isWeakPoint),
-          hit.point,
-          {
-            onWeakPointHit: (t, pos, tickDmg, progress) => {
-              audio.playWeakPointTick(progress);
-              this.particles.spawnWeakPointHit(
-                pos,
-                worldNormal,
-                progress,
-                this.camera.position,
-                impactScale
-              );
-              this.hud.showHitmarker('crit');
-              this.hud.spawnFloatingDamage(pos, this.camera, `${tickDmg}`, true);
-              this.player.addCameraShake(0.08 + progress * 0.08);
-            },
-            onWeakPointShatter: (t, pos, shatterDmg) => {
-              audio.playWeakPointHit();
-              this.particles.spawnWeakPointShatter(pos, this.camera.position, impactScale);
-              this.hud.showHitmarker('shatter');
-              this.hud.flashImpact();
-              this.hud.vibrate([25, 15, 50]);
-              this.hud.spawnFloatingDamage(pos, this.camera, `${shatterDmg} SHATTER!`, true);
-              this.player.addCameraShake(0.65);
-              this.player.addFovKick(4.2);
-              this.hitstopTimer = Math.max(this.hitstopTimer, 0.05);
-            },
-            onTitanStaggered: (t, pos) => {
-              audio.playHeavyImpact();
-              this.hud.spawnFloatingDamage(pos, this.camera, 'STAGGERED!', true);
-              this.player.addCameraShake(0.5);
-              this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
-            },
-            onBossWeakPointBreak: (t, pos) => {
-              audio.playWeakPointHit();
-              this.particles.spawnWeakPointShatter(pos, this.camera.position, impactScale * 0.9);
-              this.hud.showHitmarker('shatter');
-              this.hud.flashImpact();
-              this.hud.vibrate([30, 15, 55]);
-              this.hud.spawnFloatingDamage(pos, this.camera, 'BREAK +STAGGER!', true);
-              this.player.addCameraShake(0.75);
-              this.player.addFovKick(4.0);
-              this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
-            },
-            onBossDowned: (t, pos) => {
-              audio.playWeakPointHit();
-              audio.playHeavyImpact();
-              this.particles.spawnWeakPointShatter(pos, this.camera.position, impactScale);
-              this.particles.spawnTitanCollapseImpact(t.root.position.clone(), 2.8);
-              this.hud.showHitmarker('shatter');
-              this.hud.flashImpact();
-              this.hud.vibrate([60, 25, 90]);
-              this.hud.spawnFloatingDamage(pos, this.camera, 'KNEES DAMAGED!', true);
-              this.hud.showAlert(
-                'IRON WALL FELL ON HIS KNEES! SHOOT HIS DAMAGED KNEES NOW!',
-                4200
-              );
-              this.player.addCameraShake(1.15);
-              this.player.addFovKick(5.5);
-              this.hitstopTimer = Math.max(this.hitstopTimer, 0.08);
-            },
-            onDamagedKneeHit: (t, pos, kneeDmg) => {
-              audio.playKneeCritHit();
-              this.particles.spawnWeakPointHit(pos, worldNormal, 0.85, this.camera.position, impactScale * 0.85);
-              this.hud.showHitmarker('crit');
-              this.hud.spawnFloatingDamage(pos, this.camera, `${kneeDmg} KNEE!`, true);
-              this.player.addCameraShake(0.14);
-            },
-            onTitanKilled: (t) => {
-              this._onTitanKilled(t, true);
-            },
-          },
-          this.state.weakPointMultiplier,
-          Boolean(isDamagedKnee)
-        );
-
-        if (!res.hitWeakPoint && !res.hitDamagedKnee) {
-          if (res.deflected) {
-            // Mutated iron armor / armored boss deflection feedback
-            if (res.hitIron) {
-              audio.playIronClang();
-              this.particles.spawnBurst(hit.point, {
-                count: 9,
-                color: 0xaad4ff,
-                speed: 22,
-                size: 0.28,
-                gravity: 16,
-                life: 0.24,
-                normal: worldNormal,
-                spread: 0.72,
-              });
-              this.hud.spawnFloatingDamage(hit.point, this.camera, 'IRON', false);
-            } else {
-              audio.playBodyHit(true);
-              this.particles.spawnBulletImpact(hit.point, worldNormal, {
-                isRock: true,
-                cameraPos: this.camera.position,
-                scale: impactScale * 0.7,
-              });
-              this.hud.spawnFloatingDamage(
-                hit.point,
-                this.camera,
-                `${res.actualDamage ?? 2}`,
-                false
-              );
-            }
-            this.hud.showHitmarker('body');
-          } else {
-            audio.playBodyHit(titan.type === 'rock');
-            this.particles.spawnBulletImpact(hit.point, worldNormal, {
-              isRock: titan.type === 'rock',
-              cameraPos: this.camera.position,
-              scale: impactScale,
-            });
-            this.hud.showHitmarker('body');
-            this.hud.spawnFloatingDamage(
-              hit.point,
-              this.camera,
-              `${Math.round(this.state.playerDamage)}`,
-              false
-            );
+      // 1. Check exposed Iron Wall damaged knees
+      if (titan.isIronWall && titan.kneesExposed && titan.rig.anchors) {
+        for (const kneeKey of ['leftKnee', 'rightKnee']) {
+          const anchor = titan.rig.anchors[kneeKey];
+          if (!anchor) continue;
+          const kp = new THREE.Vector3();
+          anchor.getWorldPosition(kp);
+          const toK = kp.clone().sub(origin);
+          const d = toK.length();
+          const dot = d > 0.01 ? toK.dot(forward) / d : 1;
+          if (d <= slashRange + 4 && dot > 0.25 && (3 > bestPriority || d < bestDist)) {
+            bestPriority = 3;
+            bestDist = d;
+            bestHit = { titan, partName: kneeKey, point: kp, isWeakPoint: false, isDamagedKnee: true };
           }
         }
       }
-    } else {
-      const missPoint = raycaster.ray.origin
-        .clone()
-        .addScaledVector(raycaster.ray.direction, 180);
-      this.particles.spawnTracer(muzzlePos, missPoint, 0xffe8a8, true);
+
+      // 2. Check active Weak Point orb (generous aerial slash radius so flying slashes feel crisp!)
+      if (titan.weakPointActive && titan.rig.weakPoint?.group) {
+        const wpPos = new THREE.Vector3();
+        titan.rig.weakPoint.group.getWorldPosition(wpPos);
+        const toWp = wpPos.clone().sub(origin);
+        const d = toWp.length();
+        const dot = d > 0.01 ? toWp.dot(forward) / d : 1;
+        const wpReach = slashRange + titan.config.weakPointRadius * 1.8;
+        if (d <= wpReach && dot > 0.2 && (2 > bestPriority || (bestPriority === 2 && d < bestDist))) {
+          bestPriority = 2;
+          bestDist = d;
+          bestHit = {
+            titan,
+            partName: titan.weakPointPart || 'weakPoint',
+            point: wpPos,
+            isWeakPoint: true,
+            isDamagedKnee: false,
+          };
+        }
+      }
+
+      // 3. Check general Titan body parts / torso
+      if (bestPriority < 2) {
+        for (const [partName, anchor] of Object.entries(titan.rig.anchors || {})) {
+          const ap = new THREE.Vector3();
+          anchor.getWorldPosition(ap);
+          const toA = ap.clone().sub(origin);
+          const d = toA.length();
+          const dot = d > 0.01 ? toA.dot(forward) / d : 1;
+          const bodyReach = slashRange + titan.config.height * 0.14;
+          if (d <= bodyReach && dot > 0.22 && (1 > bestPriority || (bestPriority === 1 && d < bestDist))) {
+            bestPriority = 1;
+            bestDist = d;
+            bestHit = { titan, partName, point: ap, isWeakPoint: false, isDamagedKnee: false };
+          }
+        }
+      }
+    }
+
+    if (!bestHit) return;
+
+    const { titan, partName, point, isWeakPoint, isDamagedKnee } = bestHit;
+    const worldNormal = forward.clone().negate();
+    const impactScale = titan.config.height / 26;
+
+    const res = titan.takeDamage(
+      slashDmg,
+      partName,
+      isWeakPoint,
+      point,
+      {
+        onWeakPointHit: (t, pos, tickDmg, progress) => {
+          audio.playWeakPointTick(progress);
+          this.particles.spawnWeakPointHit(pos, worldNormal, progress, this.camera.position, impactScale);
+          this.hud.showHitmarker('crit');
+          this.hud.spawnFloatingDamage(pos, this.camera, `${tickDmg} SLASH!`, true);
+          this.player.addCameraShake(0.18 + progress * 0.14);
+        },
+        onWeakPointShatter: (t, pos, shatterDmg) => {
+          audio.playWeakPointHit();
+          this.particles.spawnWeakPointShatter(pos, this.camera.position, impactScale);
+          this.hud.showHitmarker('shatter');
+          this.hud.flashImpact();
+          this.hud.vibrate([25, 15, 50]);
+          this.hud.spawnFloatingDamage(pos, this.camera, `${shatterDmg} SEVERED!`, true);
+          this.player.addCameraShake(0.65);
+          this.player.addFovKick(4.8);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+        },
+        onTitanStaggered: (t, pos) => {
+          audio.playHeavyImpact();
+          this.hud.spawnFloatingDamage(pos, this.camera, 'STAGGERED!', true);
+          this.player.addCameraShake(0.5);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+        },
+        onBossWeakPointBreak: (t, pos) => {
+          audio.playWeakPointHit();
+          this.particles.spawnWeakPointShatter(pos, this.camera.position, impactScale * 0.9);
+          this.hud.showHitmarker('shatter');
+          this.hud.flashImpact();
+          this.hud.vibrate([30, 15, 55]);
+          this.hud.spawnFloatingDamage(pos, this.camera, 'BREAK +STAGGER!', true);
+          this.player.addCameraShake(0.75);
+          this.player.addFovKick(4.2);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+        },
+        onBossDowned: (t, pos) => {
+          audio.playWeakPointHit();
+          audio.playHeavyImpact();
+          this.particles.spawnWeakPointShatter(pos, this.camera.position, impactScale);
+          this.particles.spawnTitanCollapseImpact(t.root.position.clone(), 2.8);
+          this.hud.showHitmarker('shatter');
+          this.hud.flashImpact();
+          this.hud.vibrate([60, 25, 90]);
+          this.hud.spawnFloatingDamage(pos, this.camera, 'KNEES DAMAGED!', true);
+          this.player.addCameraShake(1.15);
+          this.player.addFovKick(5.5);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.08);
+        },
+        onDamagedKneeHit: (t, pos, kneeDmg) => {
+          audio.playKneeCritHit();
+          this.particles.spawnWeakPointHit(pos, worldNormal, 0.85, this.camera.position, impactScale * 0.85);
+          this.hud.showHitmarker('crit');
+          this.hud.spawnFloatingDamage(pos, this.camera, `${kneeDmg} KNEE!`, true);
+          this.player.addCameraShake(0.24);
+        },
+        onTitanKilled: (t) => {
+          this._onTitanKilled(t, true);
+        },
+      },
+      this.state.weakPointMultiplier,
+      isDamagedKnee
+    );
+
+    if (!res.hitWeakPoint && !res.hitDamagedKnee) {
+      if (res.deflected && res.hitIron) {
+        audio.playIronClang();
+        this.particles.spawnBurst(point, {
+          count: 10,
+          color: 0xaad4ff,
+          speed: 22,
+          size: 0.28,
+          gravity: 16,
+          life: 0.24,
+          normal: worldNormal,
+          spread: 0.72,
+        });
+        this.hud.spawnFloatingDamage(point, this.camera, 'IRON', false);
+      } else {
+        audio.playBodyHit(titan.type === 'rock');
+        this.particles.spawnBulletImpact(point, worldNormal, {
+          isRock: titan.type === 'rock',
+          cameraPos: this.camera.position,
+          scale: impactScale,
+        });
+        this.hud.spawnFloatingDamage(point, this.camera, `${Math.round(res.actualDamage ?? slashDmg)}`, false);
+      }
+      this.hud.showHitmarker('body');
     }
   }
 
@@ -760,7 +777,8 @@ class TitanDefenseGame {
   }
 
   _handleBonePunch({ origin, fistPos, forward, isSlam }) {
-    const reach = isSlam ? TITAN_RAGE.PUNCH_RANGE * 1.22 : TITAN_RAGE.PUNCH_RANGE;
+    const scaleMult = Math.pow(this.boneTitan.dayScale || 1.0, 0.7);
+    const reach = (isSlam ? TITAN_RAGE.PUNCH_RANGE * 1.22 : TITAN_RAGE.PUNCH_RANGE) * scaleMult;
     const damage = Math.round(this.state.bonePunchDamage * (isSlam ? 1.58 : 1.0));
     let hitCount = 0;
 
@@ -1060,21 +1078,43 @@ class TitanDefenseGame {
           this._endTitanRage(true);
         }
       } else {
-        const reticleState = this._getReticleTargetState();
-        this.hud.setReticleState(reticleState);
-
-        const autoFireTrigger =
-          this.touchControls.enabled &&
-          this.touchControls.autoFire &&
-          reticleState !== 'none';
-
+        const treeAnchors = this.wallTown.getGrappleAnchors();
         this.player.update(rawDt, this.state, {
           isActive: true,
           touchInput: this.touchControls.enabled ? this.touchControls : null,
-          autoFireTrigger,
-          onFire: () => this._handlePlayerFire(),
-          onReloadStart: () => audio.playReload(),
+          treeAnchors,
+          titans: this.titans,
+          onSlash: (payload) => this._handlePlayerSlash(payload),
+          onGasBoost: (pos) => {
+            this.particles.spawnBurst(pos, {
+              count: 8,
+              color: 0xeef6ff,
+              speed: 14,
+              size: 0.65,
+              gravity: -2.0,
+              life: 0.35,
+              grow: true,
+              useSphere: true,
+            });
+          },
+          onGrappleAttach: (anchorPos) => {
+            audio.playBodyHit(true);
+            this.particles.spawnBurst(anchorPos, {
+              count: 6,
+              color: 0x7ef5ff,
+              speed: 10,
+              size: 0.32,
+              life: 0.22,
+            });
+          },
         });
+
+        const reticleState = this.player.isGrappling
+          ? 'weakpoint'
+          : this.player.grappleTargetPreview
+            ? 'titan'
+            : 'none';
+        this.hud.setReticleState(reticleState);
       }
 
       this.waves.update(simDt, this.titans, (msg, isBoss) => {

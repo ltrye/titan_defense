@@ -28,8 +28,8 @@ export const TITAN_TYPES = {
     targetType: 'squad',
     staggerDuration: 2.8,
     staggerMax: 220,
-    weakPointHp: 70,
-    weakPointRadius: 2.05,
+    weakPointHp: 34,
+    weakPointRadius: 2.35,
     weakPointWeights: {
       head: 40,
       leftShoulder: 25,
@@ -69,8 +69,8 @@ export const TITAN_TYPES = {
     targetType: 'gate',
     staggerDuration: 4.0, // bigger titan -> longer stagger
     staggerMax: 340,
-    weakPointHp: 100,
-    weakPointRadius: 2.85,
+    weakPointHp: 48,
+    weakPointRadius: 3.15,
     weakPointWeights: {
       leftFoot: 28,
       rightFoot: 28,
@@ -110,8 +110,8 @@ export const TITAN_TYPES = {
     targetType: 'squad_ranged',
     staggerDuration: 2.2,
     staggerMax: 165,
-    weakPointHp: 55,
-    weakPointRadius: 1.82,
+    weakPointHp: 28,
+    weakPointRadius: 2.1,
     weakPointWeights: {
       rightHand: 34,
       leftHand: 24,
@@ -152,8 +152,8 @@ export const TITAN_TYPES = {
     staggerDuration: 2.6,
     downedDuration: 9.0, // Kneels onto damaged knees when Stagger Bar fills!
     staggerMax: 480,
-    weakPointHp: 105,
-    weakPointRadius: 3.4,
+    weakPointHp: 54,
+    weakPointRadius: 3.7,
     // Weak points appear ANYWHERE EXCEPT legs
     weakPointWeights: {
       head: 20,

@@ -1,9 +1,9 @@
 export const UPGRADE_POOL = [
   {
     id: 'high_caliber',
-    title: 'High-Caliber Rounds',
-    tag: 'FIREPOWER',
-    description: '+35% Rifle base damage against all Titan body parts.',
+    title: 'Ultrahard Steel Blades',
+    tag: 'BLADE DMG',
+    description: '+35% Twin-Blade Slash damage and +20% Garrison Squad rifle damage.',
     apply(state) {
       state.playerDamage *= 1.35;
       state.soldierDamage *= 1.2;
@@ -11,12 +11,12 @@ export const UPGRADE_POOL = [
   },
   {
     id: 'weakpoint_mastery',
-    title: 'Precision Marksman',
-    tag: 'CRITICAL',
-    description: '+40% Weak Point damage multiplier and +15% faster reload.',
+    title: 'Nape Sever Mastery',
+    tag: 'WEAK POINT',
+    description: '+40% Weak Point slash damage multiplier & faster blade recovery.',
     apply(state) {
       state.weakPointMultiplier *= 1.4;
-      state.reloadTime = Math.max(0.65, state.reloadTime * 0.85);
+      state.fireInterval = Math.max(0.18, state.fireInterval * 0.88);
     },
   },
   {
@@ -32,12 +32,12 @@ export const UPGRADE_POOL = [
   },
   {
     id: 'rapid_bolt',
-    title: 'Overclocked Receiver',
-    tag: 'FIRE RATE',
-    description: '+22% Assault Rifle fire rate and +10 magazine capacity.',
+    title: 'Overclocked ODM Winch',
+    tag: 'ODM SUIT',
+    description: '+25% faster Grapple reel speed and +18% faster Twin-Blade Slash speed.',
     apply(state) {
-      state.fireInterval = Math.max(0.055, state.fireInterval * 0.8);
-      state.magSize += 10;
+      state.odmReelSpeed = (state.odmReelSpeed || 92) * 1.25;
+      state.fireInterval = Math.max(0.16, state.fireInterval * 0.82);
     },
   },
   {
@@ -72,7 +72,7 @@ export const UPGRADE_POOL = [
   },
   {
     id: 'ossified_fury',
-    title: 'Ossified Fury',
+    title: 'Titan-Blood Awakening',
     tag: 'TITAN RAGE',
     description: '+4s Bone Titan duration, +35% pure-bone punch damage, and +25% faster Rage gain.',
     apply(state) {
@@ -132,10 +132,10 @@ export const SHOP_ITEMS = [
   },
   {
     id: 'shop_firepower',
-    title: 'Heavy Munitions',
-    tag: 'FIREPOWER',
+    title: 'Tempered ODM Blades',
+    tag: 'BLADE DMG',
     getCost: (s) => 110 + (s.shopCounts.shop_firepower || 0) * 55,
-    getDesc: () => '+28% Player Rifle damage & +20% Squad Rifle damage.',
+    getDesc: () => '+28% Twin-Blade Slash damage & +20% Squad Rifle damage.',
     apply(state) {
       state.playerDamage *= 1.28;
       state.soldierDamage *= 1.2;
@@ -157,7 +157,7 @@ export const SHOP_ITEMS = [
   },
   {
     id: 'shop_rage',
-    title: 'Bone Titan Reliquary',
+    title: 'Titan-Blood Reliquary',
     tag: 'TITAN RAGE',
     getCost: (s) => 110 + (s.shopCounts.shop_rage || 0) * 50,
     getDesc: () => '+3s Bone Titan duration & +30% lethal Bone Punch damage.',

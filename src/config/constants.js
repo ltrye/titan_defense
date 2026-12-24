@@ -16,20 +16,37 @@ export const BASE_STATS = {
   SQUAD_MAX_HP: 1000,
   GATE_MAX_HP: 1500,
   STARTING_SOLDIERS: 6,
-  PLAYER_MOVE_SPEED: 11.5,
+  PLAYER_MOVE_SPEED: 14.0,
 
-  // Player Assault Rifle (full-auto ~667 RPM)
-  RIFLE_DAMAGE: 11,
-  WEAK_POINT_MULTIPLIER: 14.0,
-  RIFLE_FIRE_INTERVAL: 0.09,
+  // Player ODM Suit & Twin-Blade Slash
+  SLASH_DAMAGE: 72,
+  WEAK_POINT_MULTIPLIER: 6.2,
+  SLASH_COOLDOWN: 0.30,
+  SLASH_RANGE: 18.5,
+
+  // Legacy aliases kept for compatibility with upgrades/HUD
+  RIFLE_DAMAGE: 72,
+  RIFLE_FIRE_INTERVAL: 0.30,
   RIFLE_MAG_SIZE: 30,
-  RIFLE_RELOAD_TIME: 1.65,
-  RIFLE_RANGE: 295,
+  RIFLE_RELOAD_TIME: 1.4,
+  RIFLE_RANGE: 18.5,
 
-  // AI Soldier Assault Rifle
+  // AI Soldier Assault Rifle (Garrison covering fire on the wall)
   SOLDIER_DAMAGE: 4,
   SOLDIER_FIRE_INTERVAL: 0.3,
   SOLDIER_RANGE: 175,
+};
+
+export const ODM_GEAR = {
+  GRAPPLE_RANGE: 145,
+  REEL_ACCEL: 92,
+  SWING_STEER_ACCEL: 44,
+  MAX_AIR_SPEED: 64,
+  GAS_BOOST_SPEED: 38,
+  GAS_BOOST_COOLDOWN: 0.65,
+  GRAVITY: 26,
+  AIR_DRAG: 0.32,
+  SLASH_LUNGE_SPEED: 34,
 };
 
 export const WEAK_POINT = {

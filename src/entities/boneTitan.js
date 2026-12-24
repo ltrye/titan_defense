@@ -456,8 +456,10 @@ export class BoneTitanController {
   constructor(scene, camera) {
     this.scene = scene;
     this.camera = camera;
-    this.height = TITAN_RAGE.BONE_TITAN_HEIGHT;
-    this.rig = createBoneTitanRig(this.height);
+    this.baseHeight = TITAN_RAGE.BONE_TITAN_HEIGHT;
+    this.dayScale = 1.0;
+    this.height = this.baseHeight;
+    this.rig = createBoneTitanRig(this.baseHeight);
     this.root = this.rig.root;
     this.root.visible = false;
     scene.add(this.root);
@@ -476,9 +478,17 @@ export class BoneTitanController {
     this.didDeliverHit = false;
   }
 
+  setDayScale(scale = 1.0) {
+    this.dayScale = Math.max(1.0, scale || 1.0);
+    this.height = this.baseHeight * this.dayScale;
+    if (this.root) {
+      this.root.scale.setScalar(this.dayScale);
+    }
+  }
+
   _ensureColossalRig() {
     if (this.rig && this.rig.isSkinnedModel) return;
-    const colossalRig = createColossalBoneTitanRig(this.height);
+    const colossalRig = createColossalBoneTitanRig(this.baseHeight);
     if (!colossalRig) return;
     const wasVisible = this.root.visible;
     const pos = this.root.position.clone();
@@ -488,12 +498,15 @@ export class BoneTitanController {
     this.root = this.rig.root;
     this.root.position.copy(pos);
     this.root.rotation.y = rotY;
+    this.root.scale.setScalar(this.dayScale);
     this.root.visible = wasVisible;
     this.scene.add(this.root);
   }
 
-  activate(spawnX, yaw = 0) {
+  activate(spawnX, yaw = 0, dayScale = this.dayScale) {
+    this.setDayScale(dayScale);
     this._ensureColossalRig();
+    this.root.scale.setScalar(this.dayScale);
     this.active = true;
     this.root.visible = true;
     this.root.position.set(Math.max(-44, Math.min(44, spawnX)), 0, 22);
@@ -909,10 +922,10 @@ export class BoneTitanController {
     ).normalize();
     const rightVec = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
 
-    // Towering over-the-shoulder vantage behind Bone Titan's massive shoulders
-    const camDist = 32;
+    // Towering over-the-shoulder vantage behind Bone Titan's massive shoulders (scales with daily growth)
+    const camDist = 32 * this.dayScale;
     const camHeight = this.height * 0.94;
-    const camRight = 6.5;
+    const camRight = 6.5 * this.dayScale;
 
     const camPos = new THREE.Vector3(pos.x, camHeight, pos.z)
       .addScaledVector(rightVec, camRight)

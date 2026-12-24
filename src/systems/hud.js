@@ -123,20 +123,21 @@ export class HudController {
         '<span><b>WASD</b></span><span><b>LMB</b> Punch</span><span><b>F</b> Throw</span><span><b>ESC</b></span>';
     } else {
       this.el.weaponName.textContent = '';
-      this.el.ammoCurrent.textContent = String(player.ammo);
-      this.el.ammoMax.textContent = String(state.magSize);
+      const spd = Math.round(player.speed || 0);
+      this.el.ammoCurrent.textContent = player.isGrappling
+        ? 'SWING'
+        : player.grappleTargetPreview
+          ? 'LOCK'
+          : 'BLADE';
+      this.el.ammoMax.textContent = `${spd}m/s`;
       const sep = this.el.ammoDisplay.querySelector('.ammo-sep');
-      if (sep) sep.style.display = '';
-      this.el.controlsHint.innerHTML =
-        '<span><b>WASD</b></span><span><b>LMB</b></span><span><b>RMB</b> Zoom</span><span><b>R</b></span><span><b>Q</b> Rage</span><span><b>ESC</b></span>';
-
-      if (player.isReloading) {
-        this.el.reloadTrack.classList.remove('hidden');
-        const pct = Math.max(0, Math.min(100, (1 - player.reloadTimer / state.reloadTime) * 100));
-        this.el.reloadFill.style.width = `${pct}%`;
-      } else {
-        this.el.reloadTrack.classList.add('hidden');
+      if (sep) {
+        sep.textContent = '•';
+        sep.style.display = '';
       }
+      this.el.controlsHint.innerHTML =
+        '<span><b>WASD</b></span><span><b>LMB</b> Slash</span><span><b>RMB/E</b> Grapple</span><span><b>SPACE</b> Boost</span><span><b>Q</b> Rage</span><span><b>ESC</b></span>';
+      this.el.reloadTrack.classList.add('hidden');
     }
 
     // Titan Rage Gauge & Vignette
