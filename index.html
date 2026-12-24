@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Titan Defense</title>
-    <script type="module" crossorigin src="./assets/index-7CXz-vFN.js"></script>
+    <script type="module" crossorigin src="./assets/index-OUSqt24g.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DR_mx891.css">
   </head>
   <body>
@@ -115,20 +115,20 @@
         <!-- Bottom Weapon & Controls Bar -->
         <div class="hud-bottom">
           <div id="controls-hint" class="controls-hint">
-            <span><b>WASD</b> Move</span>
-            <span><b>LMB</b> Fire</span>
-            <span><b>RMB</b> Zoom</span>
-            <span><b>R</b> Reload</span>
-            <span><b>Q</b> Titan Rage</span>
-            <span><b>ESC</b> Pause</span>
+            <span><b>WASD</b></span>
+            <span><b>LMB</b> Slash</span>
+            <span><b>RMB/E</b> Grapple</span>
+            <span><b>SPACE</b> Boost</span>
+            <span><b>Q</b> Rage</span>
+            <span><b>ESC</b></span>
           </div>
 
           <div id="weapon-card" class="weapon-card">
-            <div id="weapon-name" class="weapon-name">ASSAULT RIFLE</div>
+            <div id="weapon-name" class="weapon-name"></div>
             <div id="ammo-display" class="ammo-display">
-              <span id="ammo-current">30</span>
-              <span class="ammo-sep">/</span>
-              <span id="ammo-max">30</span>
+              <span id="ammo-current">BLADE</span>
+              <span class="ammo-sep">&bull;</span>
+              <span id="ammo-max">0m/s</span>
             </div>
             <div id="reload-bar-track" class="reload-track hidden">
               <div id="reload-bar-fill" class="reload-fill"></div>
@@ -155,10 +155,10 @@
               <button id="touch-throw" class="touch-action-btn touch-small-btn touch-throw-btn hidden" type="button">THROW</button>
               <button id="touch-rage" class="touch-action-btn touch-small-btn touch-rage-btn" type="button">RAGE</button>
               <button id="touch-autofire" class="touch-action-btn touch-small-btn" type="button">AUTO</button>
-              <button id="touch-zoom" class="touch-action-btn touch-small-btn" type="button">ZOOM</button>
-              <button id="touch-reload" class="touch-action-btn touch-small-btn" type="button">RELOAD</button>
+              <button id="touch-zoom" class="touch-action-btn touch-small-btn" type="button">GRAPPLE</button>
+              <button id="touch-reload" class="touch-action-btn touch-small-btn" type="button">BOOST</button>
             </div>
-            <button id="touch-fire" class="touch-action-btn touch-fire-btn" type="button">FIRE</button>
+            <button id="touch-fire" class="touch-action-btn touch-fire-btn" type="button">SLASH</button>
           </div>
         </div>
       </div>
@@ -166,29 +166,32 @@
       <!-- Title / Start Overlay -->
       <div id="title-overlay" class="overlay">
         <div class="panel title-panel">
-          <div class="eyebrow">WALL GARRISON SURVIVAL</div>
+          <div class="eyebrow">TITAN-BLOOD SURVIVOR &bull; ODM SUIT</div>
           <h1 class="game-title">TITAN DEFENSE</h1>
           <p class="subtitle">
-            Hold the parapet with your riflemen. Shatter glowing weak points to stagger advancing
-            Titans before they breach the Main Gate or wipe out your squad.
+            Injected with Titan blood in a forbidden experiment, you are the sole survivor carrying
+            dormant Titan power. Every dawn, a strange mutation forces every Titan species—enemies
+            from The Mist, the colossal <b>Titan Trees</b>, and your own <b>Bone Titan</b> form—to
+            grow larger. Swing across the Titan Trees, sever glowing weak points with twin blades,
+            and unleash Titan Rage to hold the Wall.
           </p>
 
           <div class="intel-grid">
             <div class="intel-item">
-              <div class="intel-name attack-color">ATTACK TITAN</div>
-              <div class="intel-desc">Fast, targets soldiers on the wall. Weak points favor <b>Head &amp; Shoulders</b>.</div>
+              <div class="intel-name attack-color">ODM GRAPPLE SUIT</div>
+              <div class="intel-desc">Hold <b>RMB / E</b> to anchor onto Titan Trees &amp; swing. Press <b>SPACE</b> for Gas Boost.</div>
             </div>
             <div class="intel-item">
-              <div class="intel-name wall-color">WALL TITAN</div>
-              <div class="intel-desc">Colossal siege giant slamming the Main Gate. Weak points favor <b>Knees &amp; Feet</b>.</div>
+              <div class="intel-name wall-color">TWIN-BLADE SLASH</div>
+              <div class="intel-desc">Click <b>LMB</b> to slash. High-speed aerial slashes shatter Weak Points fast &amp; fill Stagger!</div>
             </div>
             <div class="intel-item">
-              <div class="intel-name rock-color">ROCK TITAN</div>
-              <div class="intel-desc">Long-armed hurler throwing boulders at the wall. Weak points favor <b>Hands &amp; Shoulders</b>.</div>
+              <div class="intel-name rock-color">BONE TITAN RAGE</div>
+              <div class="intel-desc">Press <b>Q</b> at 100% Rage to transform. Your Bone Titan grows every day with the mutation!</div>
             </div>
           </div>
 
-          <button id="btn-start" class="btn-primary">DEPLOY TO THE WALL (DAY 1)</button>
+          <button id="btn-start" class="btn-primary">LAUNCH INTO THE TITAN TREES (DAY 1)</button>
         </div>
       </div>
 
