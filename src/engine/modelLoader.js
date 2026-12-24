@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const BASE = import.meta.env.BASE_URL || './';
@@ -9,7 +8,9 @@ const ASSET_PATHS = {
   rifle: `${BASE}assets/models/gun_rifle.glb`,
   soldier: `${BASE}assets/models/soldier_swat.glb`,
   boulder: `${BASE}assets/models/boulder.glb`,
-  titan: `${BASE}assets/models/titan_humanoid.fbx`,
+  titanColossal: `${BASE}assets/models/colossal_titan.glb`,
+  titanAttack: `${BASE}assets/models/attack_titan.glb`,
+  titanRock: `${BASE}assets/models/rock_titan.glb`,
   trees: [
     `${BASE}assets/models/tree_pine_1.glb`,
     `${BASE}assets/models/tree_pine_2.glb`,
@@ -27,7 +28,9 @@ const cache = {
   rifle: null,
   soldier: null,
   boulder: null,
-  titan: null,
+  titanColossal: null,
+  titanAttack: null,
+  titanRock: null,
   trees: [],
   rocks: [],
 };
@@ -47,7 +50,6 @@ export function preloadGameAssets() {
   if (loadPromise) return loadPromise;
 
   const gltfLoader = new GLTFLoader();
-  const fbxLoader = new FBXLoader();
 
   const loadGlb = (url) =>
     new Promise((resolve) => {
@@ -65,34 +67,22 @@ export function preloadGameAssets() {
       );
     });
 
-  const loadFbx = (url) =>
-    new Promise((resolve) => {
-      fbxLoader.load(
-        url,
-        (fbx) => {
-          enableShadows(fbx);
-          resolve(fbx);
-        },
-        undefined,
-        (err) => {
-          console.warn('[ModelLoader] Failed to load FBX:', url, err);
-          resolve(null);
-        }
-      );
-    });
-
   loadPromise = Promise.all([
     loadGlb(ASSET_PATHS.rifle),
     loadGlb(ASSET_PATHS.soldier),
     loadGlb(ASSET_PATHS.boulder),
-    loadFbx(ASSET_PATHS.titan),
+    loadGlb(ASSET_PATHS.titanColossal),
+    loadGlb(ASSET_PATHS.titanAttack),
+    loadGlb(ASSET_PATHS.titanRock),
     Promise.all(ASSET_PATHS.trees.map(loadGlb)),
     Promise.all(ASSET_PATHS.rocks.map(loadGlb)),
-  ]).then(([rifle, soldier, boulder, titan, trees, rocks]) => {
+  ]).then(([rifle, soldier, boulder, titanColossal, titanAttack, titanRock, trees, rocks]) => {
     cache.rifle = rifle;
     cache.soldier = soldier;
     cache.boulder = boulder;
-    cache.titan = titan;
+    cache.titanColossal = titanColossal;
+    cache.titanAttack = titanAttack;
+    cache.titanRock = titanRock;
     cache.trees = trees.filter(Boolean);
     cache.rocks = rocks.filter(Boolean);
     cache.ready = true;
@@ -173,22 +163,67 @@ export function cloneBoulderModel(radius = 2.85) {
 }
 
 /**
- * Returns a cloned Quaternius CC0 Smooth Humanoid Titan (raw height ~704 units, facing +Z) with animations.
+ * Returns a cloned rigged Titan GLB for the requested archetype:
+ * - 'wall' | 'iron_wall' | 'bone' -> colossal_titan.glb
+ * - 'attack' -> attack_titan.glb (Cyclops Rig)
+ * - 'rock' -> rock_titan.glb
  */
-export function cloneTitanModel() {
-  if (!cache.titan) return null;
-  const model = SkeletonUtils.clone(cache.titan);
+export function cloneTitanModel(type = 'attack') {
+  const gltf =
+    type === 'wall' || type === 'iron_wall' || type === 'bone'
+      ? cache.titanColossal
+      : type === 'rock'
+        ? cache.titanRock
+        : cache.titanAttack;
+  if (!gltf) return null;
+
+  const model = SkeletonUtils.clone(gltf.scene);
+  const materials = [];
+
   model.traverse((o) => {
+    // Hide stray Blender custom bone-shape widgets (e.g. "Head Bone Shape_67" in attack_titan.glb)
+    if (o.name && /bone\s*shape/i.test(o.name)) {
+      o.visible = false;
+      return;
+    }
     if (o.isMesh) {
       o.castShadow = true;
       o.receiveShadow = true;
-      o.frustumCulled = false; // Prevent skinned colossal titans from culling near camera
+      o.frustumCulled = false; // Prevent colossal skinned meshes from culling near camera
+      if (o.material) {
+        if (Array.isArray(o.material)) {
+          o.material = o.material.map((m) => {
+            const c = m.clone();
+            materials.push(c);
+            return c;
+          });
+        } else {
+          o.material = o.material.clone();
+          materials.push(o.material);
+        }
+      }
     }
   });
+
+  // Measure actual visible geometry bounds in bind pose (handles rock_titan.glb minY=-1.1 etc.)
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  model.traverse((o) => {
+    if (o.isMesh && o.visible) {
+      box.expandByObject(o);
+    }
+  });
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const rawHeight = Math.max(0.1, size.y || 10);
+  const minY = Number.isFinite(box.min.y) ? box.min.y : 0;
+
   return {
     model,
-    animations: cache.titan.animations || [],
-    rawHeight: 704.0,
+    materials,
+    animations: gltf.animations || [],
+    rawHeight,
+    minY,
   };
 }
 

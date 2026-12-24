@@ -1,57 +1,43 @@
 import * as THREE from 'three';
 import { getTitanMaterialSet, getIronArmorMaterial } from '../engine/textures.js';
 import { cloneTitanModel, cloneBoulderModel } from '../engine/modelLoader.js';
+import { resolveHumanoidBones, createModelSpaceBoneController } from './bonePoseHelper.js';
 
 function createSkinnedTitanRig(titanId, config) {
-  const asset = cloneTitanModel();
+  const asset = cloneTitanModel(config.id);
   if (!asset) return null;
 
   const root = new THREE.Group();
   const s = config.height / 20.0;
   const isIronWall = config.id === 'iron_wall';
-  const { model, animations, rawHeight } = asset;
+  const isColossal = config.id === 'wall' || isIronWall;
+  const { model, materials, rawHeight, minY } = asset;
 
-  const baseMats = getTitanMaterialSet(config.id);
-  const skinMat = baseMats.skinMat.clone();
   const ironMat = isIronWall ? getIronArmorMaterial().clone() : null;
 
-  // Apply unique procedural PBR flesh/rock/colossal material to the SkinnedMesh
-  model.traverse((obj) => {
-    if (obj.isMesh) {
-      obj.material = skinMat;
-      obj.castShadow = true;
-      obj.receiveShadow = true;
-      obj.frustumCulled = false;
-    }
-  });
+  // Store each material's base emissive so hit-flash adds cleanly without wiping model textures
+  const baseEmissives = materials.map((m) =>
+    m.emissive ? m.emissive.clone() : new THREE.Color(0x000000)
+  );
 
-  // Scale model to exact Titan height with distinct per-type silhouettes
+  // Scale model to exact Titan height and seat feet flush on y = 0
   const baseScale = config.height / rawHeight;
-  const widthMult =
-    config.id === 'iron_wall' ? 1.52 : config.id === 'wall' ? 1.36 : config.id === 'rock' ? 1.26 : 1.04;
-  const depthMult =
-    config.id === 'iron_wall' ? 1.42 : config.id === 'wall' ? 1.28 : config.id === 'rock' ? 1.18 : 1.04;
+  const widthMult = isIronWall ? 1.12 : 1.0;
+  const depthMult = isIronWall ? 1.08 : 1.0;
 
   const modelHolder = new THREE.Group();
   model.scale.set(baseScale * widthMult, baseScale, baseScale * depthMult);
+  model.position.y = -minY * baseScale;
   modelHolder.add(model);
   root.add(modelHolder);
 
-  // Map skeleton bones by name
-  const bones = {};
-  model.traverse((obj) => {
-    if (obj.isBone) bones[obj.name] = obj;
-  });
+  // Resolve canonical humanoid skeleton bones (works across Mixamo & Blender rigs)
+  const bones = resolveHumanoidBones(model);
+  const boneCtrl = createModelSpaceBoneController(root, bones);
 
-  // Rock Titan has signature elongated throwing arms
-  if (config.id === 'rock') {
-    if (bones.LeftArm) bones.LeftArm.scale.set(1.12, 1.22, 1.12);
-    if (bones.RightArm) bones.RightArm.scale.set(1.12, 1.22, 1.12);
-  }
-
-  // Measure ACTUAL world scale of skeleton bones (FBX armatures carry an internal ~107x scale!)
+  // Measure actual world scale of skeleton bones for accurately sized attachments/hitboxes
   root.updateMatrixWorld(true);
-  const refBone = bones.Spine1 || bones.Hips || model;
+  const refBone = bones.spine || bones.hips || model;
   const boneWorldScale = new THREE.Vector3();
   refBone.getWorldScale(boneWorldScale);
   const invS = 1 / (boneWorldScale.y || 1);
@@ -59,14 +45,18 @@ function createSkinnedTitanRig(titanId, config) {
   const hitMeshes = [];
   const invisHitMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
 
-  function attachPart(boneName, partName, radiusMeters, offsetMeters = [0, 0, 0]) {
-    const parent = bones[boneName] || model;
+  function attachPart(boneKey, partName, radiusMeters, offsetMeters = [0, 0, 0]) {
+    const parent = bones[boneKey] || model;
+    const parentScale = new THREE.Vector3();
+    parent.getWorldScale(parentScale);
+    const localInv = 1 / (parentScale.y || boneWorldScale.y || 1);
+
     const anchor = new THREE.Object3D();
-    anchor.position.set(offsetMeters[0] * invS, offsetMeters[1] * invS, offsetMeters[2] * invS);
+    anchor.position.set(offsetMeters[0] * localInv, offsetMeters[1] * localInv, offsetMeters[2] * localInv);
     parent.add(anchor);
 
     const hitSphere = new THREE.Mesh(
-      new THREE.SphereGeometry(radiusMeters * invS, 8, 6),
+      new THREE.SphereGeometry(radiusMeters * localInv, 8, 6),
       invisHitMat
     );
     hitSphere.userData = { titanId, partName, isWeakPoint: false };
@@ -76,32 +66,39 @@ function createSkinnedTitanRig(titanId, config) {
   }
 
   const anchors = {
-    head: attachPart('Head', 'head', 2.3 * s, [0, 0.7 * s, 0.3 * s]),
-    torso: attachPart('Spine1', 'torso', 3.6 * s, [0, 0.5 * s, 0]),
-    leftShoulder: attachPart('LeftShoulder', 'leftShoulder', 2.1 * s, [0, 0, 0]),
-    rightShoulder: attachPart('RightShoulder', 'rightShoulder', 2.1 * s, [0, 0, 0]),
-    leftHand: attachPart('LeftHand', 'leftHand', 1.8 * s, [0, 0, 0]),
-    rightHand: attachPart('RightHand', 'rightHand', 1.8 * s, [0, 0, 0]),
-    leftKnee: attachPart('LeftLeg', 'leftKnee', 2.1 * s, [0, 0, 0.4 * s]),
-    rightKnee: attachPart('RightLeg', 'rightKnee', 2.1 * s, [0, 0, 0.4 * s]),
-    leftFoot: attachPart('LeftFoot', 'leftFoot', 2.0 * s, [0, 0, 0]),
-    rightFoot: attachPart('RightFoot', 'rightFoot', 2.0 * s, [0, 0, 0]),
+    head: attachPart('head', 'head', 2.4 * s, [0, 0.5 * s, 0.3 * s]),
+    torso: attachPart('spine', 'torso', 3.8 * s, [0, 0.5 * s, 0]),
+    leftShoulder: attachPart('leftShoulder', 'leftShoulder', 2.2 * s, [0, 0, 0]),
+    rightShoulder: attachPart('rightShoulder', 'rightShoulder', 2.2 * s, [0, 0, 0]),
+    leftHand: attachPart('leftHand', 'leftHand', 2.0 * s, [0, 0, 0]),
+    rightHand: attachPart('rightHand', 'rightHand', 2.0 * s, [0, 0, 0]),
+    leftKnee: attachPart('leftLeg', 'leftKnee', 2.3 * s, [0, 0, 0.4 * s]),
+    rightKnee: attachPart('rightLeg', 'rightKnee', 2.3 * s, [0, 0, 0.4 * s]),
+    leftFoot: attachPart('leftFoot', 'leftFoot', 2.2 * s, [0, 0, 0]),
+    rightFoot: attachPart('rightFoot', 'rightFoot', 2.2 * s, [0, 0, 0]),
   };
 
-  // Extra torso upper-chest hitbox for generous center-mass hits
-  attachPart('Spine2', 'torso', 3.5 * s, [0, 0.4 * s, 0]);
+  // Extra upper-chest & thigh hitboxes for generous, accurate hit detection
+  attachPart('chest', 'torso', 3.6 * s, [0, 0.3 * s, 0]);
+  attachPart('leftUpLeg', 'leftLeg', 2.2 * s, [0, 0, 0]);
+  attachPart('rightUpLeg', 'rightLeg', 2.2 * s, [0, 0, 0]);
 
   // Rock Titan held boulder in right hand (shown during windup)
   let heldBoulder = null;
   if (config.id === 'rock') {
+    const handBone = bones.rightHand || model;
+    const handScale = new THREE.Vector3();
+    handBone.getWorldScale(handScale);
+    const handInv = 1 / (handScale.y || 1);
+
     const boulderWrap = new THREE.Group();
     const bModel = cloneBoulderModel(2.55);
     if (bModel) {
-      bModel.scale.multiplyScalar(invS);
+      bModel.scale.multiplyScalar(handInv);
       boulderWrap.add(bModel);
     } else {
       const rockMesh = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(2.4 * invS, 1),
+        new THREE.DodecahedronGeometry(2.4 * handInv, 1),
         new THREE.MeshStandardMaterial({ color: 0x625a52, roughness: 0.92, flatShading: true })
       );
       boulderWrap.add(rockMesh);
@@ -115,23 +112,29 @@ function createSkinnedTitanRig(titanId, config) {
   const damagedKneeNodes = [];
   const damagedKneeHitboxes = [];
   if (isIronWall && ironMat) {
-    const addIronPlate = (boneName, w, h, d, yOff = 0) => {
-      const bone = bones[boneName];
+    const addIronPlate = (boneKey, w, h, d, yOff = 0) => {
+      const bone = bones[boneKey];
       if (!bone) return;
+      const bs = new THREE.Vector3();
+      bone.getWorldScale(bs);
+      const bInv = 1 / (bs.y || invS);
       const plate = new THREE.Mesh(
-        new THREE.BoxGeometry(w * invS, h * invS, d * invS),
+        new THREE.BoxGeometry(w * bInv, h * bInv, d * bInv),
         ironMat
       );
-      plate.position.y = yOff * invS;
+      plate.position.y = yOff * bInv;
       plate.castShadow = true;
       plate.receiveShadow = true;
       bone.add(plate);
     };
-    const addIronKneeCap = (boneName, radius) => {
-      const bone = bones[boneName];
+    const addIronKneeCap = (boneKey, radius) => {
+      const bone = bones[boneKey];
       if (!bone) return;
+      const bs = new THREE.Vector3();
+      bone.getWorldScale(bs);
+      const bInv = 1 / (bs.y || invS);
       const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(radius * invS, 12, 10),
+        new THREE.SphereGeometry(radius * bInv, 12, 10),
         ironMat
       );
       cap.scale.set(1.05, 1.0, 1.15);
@@ -139,20 +142,24 @@ function createSkinnedTitanRig(titanId, config) {
       cap.receiveShadow = true;
       bone.add(cap);
     };
-    addIronPlate('LeftUpLeg', 2.9 * s, 5.2 * s, 2.9 * s, 2.0 * s);
-    addIronPlate('RightUpLeg', 2.9 * s, 5.2 * s, 2.9 * s, 2.0 * s);
-    addIronKneeCap('LeftLeg', 2.1 * s);
-    addIronKneeCap('RightLeg', 2.1 * s);
-    addIronPlate('LeftLeg', 2.8 * s, 5.4 * s, 3.0 * s, 2.2 * s);
-    addIronPlate('RightLeg', 2.8 * s, 5.4 * s, 3.0 * s, 2.2 * s);
-    addIronPlate('LeftFoot', 3.2 * s, 1.8 * s, 4.4 * s, 0.2 * s);
-    addIronPlate('RightFoot', 3.2 * s, 1.8 * s, 4.4 * s, 0.2 * s);
+    addIronPlate('leftUpLeg', 2.8 * s, 4.8 * s, 2.8 * s, 0);
+    addIronPlate('rightUpLeg', 2.8 * s, 4.8 * s, 2.8 * s, 0);
+    addIronKneeCap('leftLeg', 2.1 * s);
+    addIronKneeCap('rightLeg', 2.1 * s);
+    addIronPlate('leftLeg', 2.6 * s, 4.8 * s, 2.8 * s, 0);
+    addIronPlate('rightLeg', 2.6 * s, 4.8 * s, 2.8 * s, 0);
+    addIronPlate('leftFoot', 3.0 * s, 1.6 * s, 4.2 * s, 0);
+    addIronPlate('rightFoot', 3.0 * s, 1.6 * s, 4.2 * s, 0);
 
-    // Damaged exposed knee cores (visible when Iron Wall falls to knees after 2 weak point breaks)
+    // Damaged exposed knee cores (visible when Iron Wall falls to knees on Stagger Bar fill)
     for (const side of ['leftKnee', 'rightKnee']) {
+      const kneeBone = side === 'leftKnee' ? bones.leftLeg : bones.rightLeg;
+      const bs = new THREE.Vector3();
+      (kneeBone || model).getWorldScale(bs);
+      const kScale = 1 / (bs.y || invS);
+
       const kneeGroup = new THREE.Group();
       kneeGroup.visible = false;
-      const kScale = invS;
       const kCore = new THREE.Mesh(
         new THREE.OctahedronGeometry(1.7 * s * kScale, 1),
         new THREE.MeshBasicMaterial({ color: 0x56f0ff })
@@ -187,7 +194,7 @@ function createSkinnedTitanRig(titanId, config) {
     }
   }
 
-  // Weak Point Core + Halo + Ring + Generous Hitbox (scaled cleanly via a holder)
+  // Weak Point Core + Halo + Ring + Generous Hitbox
   const wpGroup = new THREE.Group();
   wpGroup.visible = false;
   const wpInner = new THREE.Group();
@@ -250,7 +257,6 @@ function createSkinnedTitanRig(titanId, config) {
     hpCtx.textAlign = 'center';
     hpCtx.fillStyle = isStaggered ? '#ffd447' : '#f4eee6';
     hpCtx.fillText(isStaggered ? `${name.toUpperCase()} [STAGGERED]` : name.toUpperCase(), 128, 16);
-    // HP bar
     hpCtx.fillStyle = 'rgba(15, 12, 10, 0.86)';
     hpCtx.fillRect(14, 22, 228, 15);
     const ghostW = Math.max(0, Math.round(222 * Math.max(ratio, ghostRatio)));
@@ -258,7 +264,6 @@ function createSkinnedTitanRig(titanId, config) {
     hpCtx.fillRect(17, 25, ghostW, 9);
     hpCtx.fillStyle = isStaggered ? '#ffbe2e' : '#e03c2f';
     hpCtx.fillRect(17, 25, Math.max(0, Math.round(222 * ratio)), 9);
-    // Stagger bar underneath HP
     hpCtx.fillStyle = 'rgba(15, 12, 10, 0.86)';
     hpCtx.fillRect(14, 40, 228, 10);
     const stagW = Math.max(0, Math.min(222, Math.round(222 * (isStaggered ? 1 : staggerRatio))));
@@ -267,37 +272,6 @@ function createSkinnedTitanRig(titanId, config) {
     hpTex.needsUpdate = true;
   }
 
-  // Setup AnimationMixer for FBX clips
-  const mixer = new THREE.AnimationMixer(model);
-  const actions = {};
-  for (const clip of animations) {
-    const shortName = clip.name.includes('|') ? clip.name.split('|').pop() : clip.name;
-    actions[shortName] = mixer.clipAction(clip);
-  }
-
-  const clipMap = {
-    run: actions.ZombieRun || actions.ZombieWalk,
-    walk: actions.ZombieWalk || actions.ZombieRun,
-    attack: actions.ZombieBite || actions.ZombieIdle,
-    idle: actions.ZombieIdle || actions.ZombieWalk,
-    crawl: actions.ZombieCrawl || actions.ZombieIdle,
-  };
-  let currentMode = null;
-
-  function playMode(mode, speed = 1.0) {
-    const action = clipMap[mode] || clipMap.idle;
-    if (!action) return;
-    action.setEffectiveTimeScale(speed);
-    if (mode !== currentMode) {
-      const prev = currentMode ? clipMap[currentMode] : null;
-      action.reset().fadeIn(0.22).play();
-      if (prev && prev !== action) prev.fadeOut(0.22);
-      currentMode = mode;
-    }
-  }
-
-  playMode(config.id === 'attack' ? 'run' : 'walk', 1.0);
-
   const colorGold = new THREE.Color(0xffd24c);
   const colorHot = new THREE.Color(0xffffff);
   const colorHaloBase = new THREE.Color(0xff3b1f);
@@ -305,10 +279,192 @@ function createSkinnedTitanRig(titanId, config) {
 
   // Dummy joint handles so any legacy code inspecting rig.joints never throws
   const dummy = new THREE.Object3D();
-  const dummyArm = { shoulder: bones.LeftArm || dummy, elbow: bones.LeftForeArm || dummy, hand: bones.LeftHand || dummy };
-  const dummyArmR = { shoulder: bones.RightArm || dummy, elbow: bones.RightForeArm || dummy, hand: bones.RightHand || dummy };
-  const dummyLegL = { hip: bones.LeftUpLeg || dummy, knee: bones.LeftLeg || dummy, foot: bones.LeftFoot || dummy };
-  const dummyLegR = { hip: bones.RightUpLeg || dummy, knee: bones.RightLeg || dummy, foot: bones.RightFoot || dummy };
+  const dummyArm = { shoulder: bones.leftArm || dummy, elbow: bones.leftForeArm || dummy, hand: bones.leftHand || dummy };
+  const dummyArmR = { shoulder: bones.rightArm || dummy, elbow: bones.rightForeArm || dummy, hand: bones.rightHand || dummy };
+  const dummyLegL = { hip: bones.leftUpLeg || dummy, knee: bones.leftLeg || dummy, foot: bones.leftFoot || dummy };
+  const dummyLegR = { hip: bones.rightUpLeg || dummy, knee: bones.rightLeg || dummy, foot: bones.rightFoot || dummy };
+
+  /**
+   * Drives the GLB's real skeleton bones procedurally in model space.
+   * Colossal Titans (Wall & Iron Wall) use a heavy, giant, rigid stomping style.
+   */
+  function updateProceduralPose(dt, poseState, params = {}) {
+    const {
+      animTime = 0,
+      stompDrop = 0,
+      windupT = 0,
+      flinch = null,
+    } = params;
+
+    boneCtrl.clearImpulses();
+    let targetHolderY = 0;
+
+    if (poseState === 'walk') {
+      const curSin = Math.sin(animTime);
+      const curCos = Math.cos(animTime);
+
+      if (isColossal) {
+        // Giant, rigid, lumbering colossal stomp (inspired by the original Wall Titan feel)
+        const legSwing = curSin * (isIronWall ? 0.25 : 0.34);
+        const kneeL = Math.max(0, -curSin) * (isIronWall ? 0.28 : 0.38);
+        const kneeR = Math.max(0, curSin) * (isIronWall ? 0.28 : 0.38);
+
+        boneCtrl.setPose('leftUpLeg', -legSwing, 0, 0, dt * 7);
+        boneCtrl.setPose('rightUpLeg', legSwing, 0, 0, dt * 7);
+        boneCtrl.setPose('leftLeg', kneeL, 0, 0, dt * 7);
+        boneCtrl.setPose('rightLeg', kneeR, 0, 0, dt * 7);
+
+        // Rigid upright torso with heavy weight-transfer sway
+        boneCtrl.setPose('spine', 0.06, curSin * 0.04, curCos * 0.055, dt * 5);
+        boneCtrl.setPose('chest', 0.04, 0, curCos * 0.03, dt * 5);
+        boneCtrl.setPose('head', 0.06, 0, 0, dt * 6);
+
+        // Heavy stiff colossal arms swinging slightly out from broad shoulders
+        boneCtrl.setPose('leftArm', legSwing * 0.55, 0, 0.08, dt * 5);
+        boneCtrl.setPose('rightArm', -legSwing * 0.55, 0, -0.08, dt * 5);
+        boneCtrl.setPose('leftForeArm', -0.18, 0, 0, dt * 5);
+        boneCtrl.setPose('rightForeArm', -0.18, 0, 0, dt * 5);
+
+        targetHolderY = Math.abs(curSin) * (config.height * 0.015) - stompDrop * 0.75;
+      } else if (config.id === 'attack') {
+        // Fast predatory Cyclops sprint
+        const legSwing = curSin * 0.64;
+        boneCtrl.setPose('leftUpLeg', -legSwing, 0, 0, dt * 11);
+        boneCtrl.setPose('rightUpLeg', legSwing, 0, 0, dt * 11);
+        boneCtrl.setPose('leftLeg', Math.max(0, -curSin) * 0.78, 0, 0, dt * 11);
+        boneCtrl.setPose('rightLeg', Math.max(0, curSin) * 0.78, 0, 0, dt * 11);
+
+        boneCtrl.setPose('spine', 0.22, curSin * 0.14, curCos * 0.05, dt * 9);
+        boneCtrl.setPose('chest', 0.10, curSin * 0.08, 0, dt * 9);
+        boneCtrl.setPose('head', -0.14, 0, 0, dt * 9);
+
+        boneCtrl.setPose('leftArm', legSwing * 0.75 - 0.22, 0, 0.10, dt * 10);
+        boneCtrl.setPose('rightArm', -legSwing * 0.75 - 0.22, 0, -0.10, dt * 10);
+        boneCtrl.setPose('leftForeArm', -0.52, 0, 0, dt * 9);
+        boneCtrl.setPose('rightForeArm', -0.52, 0, 0, dt * 9);
+
+        targetHolderY = Math.abs(curSin) * (config.height * 0.026) - stompDrop * 0.5;
+      } else {
+        // Rock Titan heavy hunched lope
+        const legSwing = curSin * 0.48;
+        boneCtrl.setPose('leftUpLeg', -legSwing, 0, 0, dt * 9);
+        boneCtrl.setPose('rightUpLeg', legSwing, 0, 0, dt * 9);
+        boneCtrl.setPose('leftLeg', Math.max(0, -curSin) * 0.58, 0, 0, dt * 9);
+        boneCtrl.setPose('rightLeg', Math.max(0, curSin) * 0.58, 0, 0, dt * 9);
+
+        boneCtrl.setPose('spine', 0.18, curSin * 0.10, curCos * 0.07, dt * 7);
+        boneCtrl.setPose('chest', 0.10, 0, 0, dt * 7);
+        boneCtrl.setPose('head', -0.10, 0, 0, dt * 8);
+
+        boneCtrl.setPose('leftArm', legSwing * 0.65 - 0.15, 0, 0.12, dt * 8);
+        boneCtrl.setPose('rightArm', -legSwing * 0.65 - 0.15, 0, -0.12, dt * 8);
+        boneCtrl.setPose('leftForeArm', -0.38, 0, 0, dt * 8);
+        boneCtrl.setPose('rightForeArm', -0.38, 0, 0, dt * 8);
+
+        targetHolderY = Math.abs(curSin) * (config.height * 0.02) - stompDrop * 0.6;
+      }
+    } else if (poseState === 'idle') {
+      const breathe = Math.sin(animTime) * 0.03;
+      boneCtrl.setPose('leftUpLeg', 0, 0, 0, dt * 6);
+      boneCtrl.setPose('rightUpLeg', 0, 0, 0, dt * 6);
+      boneCtrl.setPose('leftLeg', 0.08, 0, 0, dt * 6);
+      boneCtrl.setPose('rightLeg', 0.08, 0, 0, dt * 6);
+      boneCtrl.setPose('spine', 0.06 + breathe, 0, 0, dt * 5);
+      boneCtrl.setPose('chest', breathe, 0, 0, dt * 5);
+      boneCtrl.setPose('head', 0, 0, 0, dt * 6);
+      boneCtrl.setPose('leftArm', -0.16, 0, 0.08, dt * 5);
+      boneCtrl.setPose('rightArm', -0.16, 0, -0.08, dt * 5);
+      boneCtrl.setPose('leftForeArm', -0.22, 0, 0, dt * 5);
+      boneCtrl.setPose('rightForeArm', -0.22, 0, 0, dt * 5);
+    } else if (poseState === 'windup') {
+      const ease = windupT * windupT;
+      boneCtrl.setPose('leftUpLeg', -0.12, 0, 0, dt * 6);
+      boneCtrl.setPose('rightUpLeg', 0.12, 0, 0, dt * 6);
+      boneCtrl.setPose('leftLeg', 0.16, 0, 0, dt * 6);
+      boneCtrl.setPose('rightLeg', 0.16, 0, 0, dt * 6);
+
+      if (isColossal) {
+        // Towering slow two-handed colossal raise
+        boneCtrl.setPose('spine', -0.24 * ease, 0, 0, dt * 6);
+        boneCtrl.setPose('chest', -0.12 * ease, 0, 0, dt * 6);
+        boneCtrl.setPose('leftArm', -2.55 * ease, 0, 0.18 * ease, dt * 7);
+        boneCtrl.setPose('rightArm', -2.55 * ease, 0, -0.18 * ease, dt * 7);
+        boneCtrl.setPose('leftForeArm', -0.25 * ease, 0, 0, dt * 7);
+        boneCtrl.setPose('rightForeArm', -0.25 * ease, 0, 0, dt * 7);
+      } else if (config.id === 'attack') {
+        boneCtrl.setPose('spine', 0.22, -0.48, 0, dt * 9);
+        boneCtrl.setPose('rightArm', -1.65, 0, -0.55, dt * 10);
+        boneCtrl.setPose('rightForeArm', -0.65, 0, 0, dt * 10);
+        boneCtrl.setPose('leftArm', -0.45, 0, 0.22, dt * 8);
+      } else {
+        // Rock Titan overhead boulder cock-back
+        boneCtrl.setPose('spine', -0.18, -0.55, 0, dt * 8);
+        boneCtrl.setPose('rightArm', -2.45, 0, -0.18, dt * 9);
+        boneCtrl.setPose('rightForeArm', -0.62, 0, 0, dt * 9);
+        boneCtrl.setPose('leftArm', -0.75, 0, 0.28, dt * 8);
+      }
+    } else if (poseState === 'recover') {
+      if (isColossal) {
+        boneCtrl.setPose('spine', 0.38, 0, 0, dt * 14);
+        boneCtrl.setPose('chest', 0.18, 0, 0, dt * 14);
+        boneCtrl.setPose('leftArm', -0.42, 0, 0.08, dt * 16);
+        boneCtrl.setPose('rightArm', -0.42, 0, -0.08, dt * 16);
+        boneCtrl.setPose('leftForeArm', -0.12, 0, 0, dt * 14);
+        boneCtrl.setPose('rightForeArm', -0.12, 0, 0, dt * 14);
+      } else if (config.id === 'attack') {
+        boneCtrl.setPose('spine', 0.26, 0.52, 0, dt * 15);
+        boneCtrl.setPose('rightArm', -0.95, 0, 0.45, dt * 16);
+        boneCtrl.setPose('rightForeArm', -0.15, 0, 0, dt * 16);
+      } else {
+        boneCtrl.setPose('spine', 0.28, 0.45, 0, dt * 14);
+        boneCtrl.setPose('rightArm', -0.38, 0, 0.18, dt * 18);
+        boneCtrl.setPose('rightForeArm', -0.05, 0, 0, dt * 16);
+      }
+    } else if (poseState === 'stagger') {
+      const sway = Math.sin(performance.now() * 0.008) * 0.16;
+      boneCtrl.setPose('spine', -0.22, sway * 0.5, sway, dt * 6);
+      boneCtrl.setPose('head', -0.28, -sway, 0, dt * 6);
+      boneCtrl.setPose('leftArm', -0.55, 0, 0.45, dt * 6);
+      boneCtrl.setPose('rightArm', -0.55, 0, -0.45, dt * 6);
+      boneCtrl.setPose('leftUpLeg', -0.16, 0, 0, dt * 6);
+      boneCtrl.setPose('rightUpLeg', -0.16, 0, 0, dt * 6);
+      boneCtrl.setPose('leftLeg', 0.34, 0, 0, dt * 6);
+      boneCtrl.setPose('rightLeg', 0.34, 0, 0, dt * 6);
+      targetHolderY = -config.height * 0.04;
+    } else if (poseState === 'downed') {
+      // Iron Wall Boss kneeling down to expose damaged knees
+      const heave = Math.sin(performance.now() * 0.006) * 0.05;
+      boneCtrl.setPose('leftUpLeg', -0.85, 0, 0, dt * 6);
+      boneCtrl.setPose('rightUpLeg', -0.85, 0, 0, dt * 6);
+      boneCtrl.setPose('leftLeg', 1.50, 0, 0, dt * 6);
+      boneCtrl.setPose('rightLeg', 1.50, 0, 0, dt * 6);
+      boneCtrl.setPose('spine', 0.38 + heave, 0, 0, dt * 5);
+      boneCtrl.setPose('chest', 0.16, 0, 0, dt * 5);
+      boneCtrl.setPose('head', 0.32, 0, 0, dt * 6);
+      boneCtrl.setPose('leftArm', -0.48, 0, 0.32, dt * 5);
+      boneCtrl.setPose('rightArm', -0.48, 0, -0.32, dt * 5);
+      targetHolderY = -config.height * 0.28;
+    } else if (poseState === 'grabbed') {
+      const flail = Math.sin(performance.now() * 0.025) * 0.65;
+      boneCtrl.setPose('leftArm', -1.55 + flail, 0, 0.35, dt * 16);
+      boneCtrl.setPose('rightArm', -1.55 - flail, 0, -0.35, dt * 16);
+      boneCtrl.setPose('leftUpLeg', flail * 0.55, 0, 0, dt * 16);
+      boneCtrl.setPose('rightUpLeg', -flail * 0.55, 0, 0, dt * 16);
+    }
+
+    // Apply bounded localized recoil impulses on struck body parts
+    if (flinch) {
+      boneCtrl.setImpulse('head', -flinch.head, 0, 0);
+      boneCtrl.setImpulse('spine', -flinch.torso, 0, 0);
+      boneCtrl.setImpulse('leftArm', flinch.leftArm, 0, 0);
+      boneCtrl.setImpulse('rightArm', flinch.rightArm, 0, 0);
+      boneCtrl.setImpulse('leftUpLeg', flinch.leftLeg, 0, 0);
+      boneCtrl.setImpulse('rightUpLeg', flinch.rightLeg, 0, 0);
+    }
+
+    boneCtrl.commit();
+    modelHolder.position.y += (targetHolderY - modelHolder.position.y) * Math.min(1, dt * 9);
+  }
 
   return {
     root,
@@ -316,9 +472,9 @@ function createSkinnedTitanRig(titanId, config) {
     isSkinnedModel: true,
     hipBaseY: 0,
     joints: {
-      hips: bones.Hips || dummy,
-      spine: bones.Spine1 || dummy,
-      head: bones.Head || dummy,
+      hips: bones.hips || dummy,
+      spine: bones.spine || dummy,
+      head: bones.head || dummy,
       leftArm: dummyArm,
       rightArm: dummyArmR,
       leftLeg: dummyLegL,
@@ -358,26 +514,18 @@ function createSkinnedTitanRig(titanId, config) {
     heldBoulder,
     hpSprite,
     updateHealthBar,
-    updateSkinnedAnim(dt, mode, speed = 1.0, flinch = null, isDowned = false) {
-      playMode(mode, speed);
-      mixer.update(dt);
-
-      // Lower model onto knees during Iron Wall downed phase
-      const targetY = isDowned ? -config.height * 0.28 : 0;
-      modelHolder.position.y += (targetY - modelHolder.position.y) * Math.min(1, dt * 7);
-
-      // Apply bounded non-accumulating localized recoil on hit bones after mixer update
-      if (flinch) {
-        if (bones.Head) bones.Head.rotation.x -= flinch.head;
-        if (bones.Spine1) bones.Spine1.rotation.x -= flinch.torso;
-        if (bones.LeftArm) bones.LeftArm.rotation.x += flinch.leftArm;
-        if (bones.RightArm) bones.RightArm.rotation.x += flinch.rightArm;
-        if (bones.LeftLeg) bones.LeftLeg.rotation.x += flinch.leftLeg;
-        if (bones.RightLeg) bones.RightLeg.rotation.x += flinch.rightLeg;
-      }
-    },
+    updateProceduralPose,
     setHitFlash(intensity) {
-      skinMat.emissive.setRGB(intensity * 0.55, intensity * 0.14, intensity * 0.08);
+      for (let i = 0; i < materials.length; i++) {
+        const m = materials[i];
+        if (!m.emissive) continue;
+        const base = baseEmissives[i];
+        m.emissive.setRGB(
+          base.r + intensity * 0.52,
+          base.g + intensity * 0.14,
+          base.b + intensity * 0.08
+        );
+      }
       if (ironMat) {
         ironMat.emissive.setRGB(intensity * 0.18, intensity * 0.24, intensity * 0.32);
       }
@@ -386,15 +534,12 @@ function createSkinnedTitanRig(titanId, config) {
 }
 
 /**
- * Builds a Titan rig — uses the downloaded CC0 Quaternius skinned humanoid Titan model
- * when loaded, falling back gracefully to the procedural anatomical Titan rig.
+ * Builds a Titan rig — uses the uploaded rigged GLB models (colossal_titan, attack_titan, rock_titan)
+ * with model-space procedural skeletal animation, falling back to procedural geometry if not loaded.
  */
 export function createTitanRig(titanId, config) {
-  // Use the original colossal procedural anatomical rig for Wall Titan & Iron Wall Boss
-  if (config.id !== 'wall' && config.id !== 'iron_wall') {
-    const skinned = createSkinnedTitanRig(titanId, config);
-    if (skinned) return skinned;
-  }
+  const skinned = createSkinnedTitanRig(titanId, config);
+  if (skinned) return skinned;
 
   const root = new THREE.Group();
   const s = config.height / 20.0; // baseline 20m = 1.0 unit scale

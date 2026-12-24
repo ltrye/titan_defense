@@ -542,6 +542,10 @@ export class Titan {
 
     // ── SKILL 1 STATES: GRABBED / THROWN / KNOCKED_DOWN ──
     if (this.state === 'grabbed') {
+      if (this.rig.isSkinnedModel && this.rig.updateProceduralPose) {
+        this.rig.updateProceduralPose(dt, 'grabbed', { flinch: this._flinch });
+        return;
+      }
       const flail = Math.sin(performance.now() * 0.025) * 0.65;
       const j = this.rig.joints;
       j.leftArm.shoulder.rotation.x = -1.6 + flail;
@@ -850,8 +854,8 @@ export class Titan {
   }
 
   _animateWalk(dt, context) {
-    // Slower stride cadence for colossal giants sells massive inertia & weight
-    const strideRate = this.isIronWall ? 1.15 : this.type === 'attack' ? 4.6 : this.type === 'wall' ? 1.85 : 3.0;
+    // Slower stride cadence for colossal giants sells massive rigid inertia & weight
+    const strideRate = this.isIronWall ? 1.15 : this.type === 'attack' ? 4.6 : this.type === 'wall' ? 1.65 : 3.0;
     const prevSin = Math.sin(this.animTime);
     this.animTime += dt * strideRate;
     const curSin = Math.sin(this.animTime);
@@ -865,10 +869,12 @@ export class Titan {
       context.onTitanFootstep?.(footPos, this.mass, this.root.position.z);
     }
 
-    if (this.rig.isSkinnedModel) {
-      const mode = this.type === 'attack' ? 'run' : 'walk';
-      const speed = this.isIronWall ? 0.58 : this.type === 'wall' ? 0.8 : this.type === 'attack' ? 1.18 : 1.0;
-      this.rig.updateSkinnedAnim(dt, mode, speed, this._flinch, false);
+    if (this.rig.isSkinnedModel && this.rig.updateProceduralPose) {
+      this.rig.updateProceduralPose(dt, 'walk', {
+        animTime: this.animTime,
+        stompDrop: this.stompDrop,
+        flinch: this._flinch,
+      });
       return;
     }
 
@@ -898,8 +904,11 @@ export class Titan {
 
   _animateIdle(dt) {
     this.animTime += dt * 2.1;
-    if (this.rig.isSkinnedModel) {
-      this.rig.updateSkinnedAnim(dt, 'idle', 0.9, this._flinch, false);
+    if (this.rig.isSkinnedModel && this.rig.updateProceduralPose) {
+      this.rig.updateProceduralPose(dt, 'idle', {
+        animTime: this.animTime,
+        flinch: this._flinch,
+      });
       return;
     }
     const j = this.rig.joints;
@@ -916,8 +925,11 @@ export class Titan {
   }
 
   _animateAttackWindup(t, dt) {
-    if (this.rig.isSkinnedModel) {
-      this.rig.updateSkinnedAnim(dt, 'attack', 1.45, this._flinch, false);
+    if (this.rig.isSkinnedModel && this.rig.updateProceduralPose) {
+      this.rig.updateProceduralPose(dt, 'windup', {
+        windupT: t,
+        flinch: this._flinch,
+      });
       return;
     }
     const j = this.rig.joints;
@@ -941,8 +953,8 @@ export class Titan {
   }
 
   _animateAttackRecover(dt) {
-    if (this.rig.isSkinnedModel) {
-      this.rig.updateSkinnedAnim(dt, 'attack', 1.1, this._flinch, false);
+    if (this.rig.isSkinnedModel && this.rig.updateProceduralPose) {
+      this.rig.updateProceduralPose(dt, 'recover', { flinch: this._flinch });
       return;
     }
     const j = this.rig.joints;
@@ -963,8 +975,8 @@ export class Titan {
   }
 
   _animateDowned(dt) {
-    if (this.rig.isSkinnedModel) {
-      this.rig.updateSkinnedAnim(dt, 'crawl', 0.35, this._flinch, true);
+    if (this.rig.isSkinnedModel && this.rig.updateProceduralPose) {
+      this.rig.updateProceduralPose(dt, 'downed', { flinch: this._flinch });
       return;
     }
     const j = this.rig.joints;
@@ -989,8 +1001,8 @@ export class Titan {
   }
 
   _animateStagger(dt) {
-    if (this.rig.isSkinnedModel) {
-      this.rig.updateSkinnedAnim(dt, 'idle', 0.45, this._flinch, false);
+    if (this.rig.isSkinnedModel && this.rig.updateProceduralPose) {
+      this.rig.updateProceduralPose(dt, 'stagger', { flinch: this._flinch });
       return;
     }
     const j = this.rig.joints;
