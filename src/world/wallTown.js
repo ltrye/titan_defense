@@ -270,156 +270,122 @@ export function createWallTown(scene) {
     });
   }
 
-  // Procedural warm-ochre Baobab bark texture for the colossal Titan Trees
-  function createBaobabBarkTexture() {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#9e6238';
-    ctx.fillRect(0, 0, 256, 256);
-
-    // Subtle vertical fiber streaks & horizontal baobab bark folds
-    let bSeed = 909;
-    const bRand = () => {
-      bSeed = (bSeed * 1664525 + 1013904223) % 4294967296;
-      return bSeed / 4294967296;
-    };
-    for (let i = 0; i < 160; i++) {
-      const x = bRand() * 256;
-      const w = 1 + bRand() * 3.5;
-      ctx.fillStyle = bRand() > 0.5 ? 'rgba(195, 132, 78, 0.22)' : 'rgba(72, 38, 18, 0.24)';
-      ctx.fillRect(x, 0, w, 256);
-    }
-    for (let i = 0; i < 48; i++) {
-      const y = bRand() * 256;
-      const h = 1 + bRand() * 2.5;
-      ctx.fillStyle = 'rgba(62, 32, 14, 0.20)';
-      ctx.fillRect(0, y, 256, h);
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 5);
-    return tex;
-  }
-
-  const baobabBarkMat = new THREE.MeshStandardMaterial({
-    map: createBaobabBarkTexture(),
-    color: 0xc98452,
+  // ── God Pillars: thin, towering lamp-post-like iron/stone anchor pylons built by the Garrison ──
+  const pillarStoneMat = new THREE.MeshStandardMaterial({
+    color: 0x625d56,
     roughness: 0.88,
-    metalness: 0.02,
+    metalness: 0.08,
   });
-  const baobabCanopyMatA = new THREE.MeshStandardMaterial({
-    color: 0x3b4d22,
-    roughness: 0.92,
-    flatShading: true,
+  const pillarIronMat = new THREE.MeshStandardMaterial({
+    color: 0x2d333b,
+    roughness: 0.42,
+    metalness: 0.78,
   });
-  const baobabCanopyMatB = new THREE.MeshStandardMaterial({
-    color: 0x4d6029,
-    roughness: 0.9,
-    flatShading: true,
+  const pillarRingMat = new THREE.MeshStandardMaterial({
+    color: 0x8f9aa6,
+    roughness: 0.32,
+    metalness: 0.85,
+  });
+  const pillarBeaconMat = new THREE.MeshBasicMaterial({
+    color: 0xffd97a,
   });
 
-  // Shared normalized Baobab geometries (height = 1.0 unit -> scaled by baseHeight * dayScale)
-  const baobabBaseGeo = new THREE.CylinderGeometry(0.066, 0.094, 0.14, 10);
-  const baobabTrunkGeo = new THREE.CylinderGeometry(0.048, 0.068, 0.72, 10);
-  const baobabBranchGeo = new THREE.CylinderGeometry(0.014, 0.028, 0.22, 7);
-  const baobabCrownPadGeo = new THREE.DodecahedronGeometry(0.115, 1);
+  // Shared thin lamp-post pillar geometries (shaft normalized to height = 1.0 -> scaled cleanly on Y!)
+  const pillarPlinthGeo = new THREE.CylinderGeometry(1.15, 1.85, 2.8, 8);
+  const pillarShaftGeo = new THREE.CylinderGeometry(0.32, 0.56, 1.0, 8);
+  const pillarRingGeo = new THREE.TorusGeometry(0.95, 0.14, 6, 14);
+  const pillarCrossArmGeo = new THREE.BoxGeometry(3.4, 0.24, 0.24);
+  const pillarLanternGeo = new THREE.OctahedronGeometry(0.75, 0);
 
-  function createBaobabTitanTree(variant) {
-    const tree = new THREE.Group();
+  function createGodPillar(baseHeight) {
+    const pillar = new THREE.Group();
 
-    // Flared root base (0% -> 14% height)
-    const base = new THREE.Mesh(baobabBaseGeo, baobabBarkMat);
-    base.position.y = 0.07;
-    tree.add(base);
+    // Stone pedestal base (fixed width/height on ground)
+    const plinth = new THREE.Mesh(pillarPlinthGeo, pillarStoneMat);
+    plinth.position.y = 1.4;
+    pillar.add(plinth);
 
-    // Colossal smooth tapered trunk (12% -> 84% height)
-    const trunk = new THREE.Mesh(baobabTrunkGeo, baobabBarkMat);
-    trunk.position.y = 0.48;
-    tree.add(trunk);
+    // Thin towering lamp-post steel shaft (scales vertically with height)
+    const shaft = new THREE.Mesh(pillarShaftGeo, pillarIronMat);
+    shaft.scale.set(1, baseHeight, 1);
+    shaft.position.y = baseHeight * 0.5;
+    pillar.add(shaft);
 
-    // 5 thick gnarled upper branches spreading out right at the top (~80%–90% height)
-    const branchCount = 5;
-    for (let b = 0; b < branchCount; b++) {
-      const angle = (b / branchCount) * Math.PI * 2 + variant * 0.7;
-      const tilt = 0.78 + ((b + variant) % 3) * 0.14;
-      const branchPivot = new THREE.Group();
-      branchPivot.position.y = 0.80 + (b % 2) * 0.025;
-      branchPivot.rotation.y = angle;
-      branchPivot.rotation.z = tilt;
+    // Mid-upper ODM grapple ring (58% height)
+    const midRing = new THREE.Mesh(pillarRingGeo, pillarRingMat);
+    midRing.rotation.x = Math.PI / 2;
+    midRing.position.y = baseHeight * 0.58;
+    pillar.add(midRing);
 
-      const limb = new THREE.Mesh(baobabBranchGeo, baobabBarkMat);
-      limb.position.y = 0.10;
-      branchPivot.add(limb);
+    // Top lamp-post crossbar + anchor ring + glowing beacon lantern (100% height)
+    const topCap = new THREE.Group();
+    topCap.position.y = baseHeight;
 
-      // Compact, flat olive-green leaf pad perched at each branch tip (short crown!)
-      const pad = new THREE.Mesh(
-        baobabCrownPadGeo,
-        b % 2 === 0 ? baobabCanopyMatA : baobabCanopyMatB
-      );
-      pad.position.set(0, 0.21, 0);
-      pad.scale.set(1.25, 0.34, 1.15);
-      pad.rotation.z = -tilt * 0.85; // Keep canopy pad flat & horizontal like real Baobab crowns!
-      branchPivot.add(pad);
+    const topRing = new THREE.Mesh(pillarRingGeo, pillarRingMat);
+    topRing.rotation.x = Math.PI / 2;
+    topRing.position.y = -baseHeight * 0.14;
+    topCap.add(topRing);
 
-      tree.add(branchPivot);
-    }
+    const crossArm = new THREE.Mesh(pillarCrossArmGeo, pillarIronMat);
+    crossArm.position.y = -0.35;
+    topCap.add(crossArm);
 
-    // Central flat crown cap bridging the top branches (~89% -> 98% height)
-    const centerCap = new THREE.Mesh(baobabCrownPadGeo, baobabCanopyMatA);
-    centerCap.position.y = 0.93;
-    centerCap.scale.set(1.85, 0.36, 1.85);
-    tree.add(centerCap);
+    const lantern = new THREE.Mesh(pillarLanternGeo, pillarBeaconMat);
+    lantern.position.y = 0.75;
+    topCap.add(lantern);
 
-    const upperCap = new THREE.Mesh(baobabCrownPadGeo, baobabCanopyMatB);
-    upperCap.position.set(0.03, 0.965, -0.02);
-    upperCap.scale.set(1.28, 0.28, 1.28);
-    tree.add(upperCap);
+    pillar.add(topCap);
 
-    return tree;
+    return { group: pillar, shaft, midRing, topCap, topRing };
   }
 
-  // Towering "Titan Trees" (Baobab silhouette — 2x lower density spread across the 2x wider & 2x longer valley!)
-  const treePlacements = [];
-  // 14 inner swing-corridor Titan Trees flanking the long approach road (spacing ~52m, wide open corridor)
-  for (let z = 48; z <= 368; z += 52) {
+  // 15 God Pillars (2x LESS dense than previous 30 trees!) spread cleanly across the 2x valley
+  const pillarPlacements = [];
+  // 8 inner corridor God Pillars flanking the long approach road (~92m spacing)
+  for (let z = 62; z <= 350; z += 92) {
     for (const side of [-1, 1]) {
-      const tx = side * (32 + rand() * 24);
-      const tz = z + (rand() - 0.5) * 18;
-      treePlacements.push({
-        x: tx,
-        z: tz,
-        baseHeight: 48 + rand() * 18,
-        rotY: rand() * Math.PI * 2,
-        variant: Math.floor(rand() * 5),
+      pillarPlacements.push({
+        x: side * (34 + rand() * 14),
+        z: z + (rand() - 0.5) * 16,
+        baseHeight: 54 + rand() * 12,
       });
     }
   }
-  // 16 outer valley Titan Trees spread wide across x ∈ [-185, 185], z ∈ [52, 370]
-  for (let i = 0; i < 16; i++) {
+  // 7 outer valley God Pillars for wide flanking swings
+  for (let i = 0; i < 7; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const tx = side * (74 + rand() * 110);
-    const tz = 52 + rand() * 320;
-    treePlacements.push({
-      x: tx,
-      z: tz,
-      baseHeight: 50 + rand() * 20,
-      rotY: rand() * Math.PI * 2,
-      variant: Math.floor(rand() * 5),
+    pillarPlacements.push({
+      x: side * (95 + rand() * 75),
+      z: 75 + i * 44 + (rand() - 0.5) * 18,
+      baseHeight: 56 + rand() * 14,
     });
   }
 
-  let currentTreeDayScale = 1.0;
-  const titanTreeNodes = [];
+  // Original small woodland trees (~8.5m - 15.5m) scattered across the 2x valley floor for scale contrast
+  const smallTreePlacements = [];
+  for (let i = 0; i < 52; i++) {
+    const tx = (rand() - 0.5) * 390;
+    const tz = 26 + rand() * 340;
+    if (Math.abs(tx) < 18) continue;
+    smallTreePlacements.push({
+      x: tx,
+      z: tz,
+      scale: 2.8 + rand() * 2.1,
+      rotY: rand() * Math.PI * 2,
+      variant: Math.floor(rand() * 3),
+    });
+  }
+
+  let currentPillarScale = 1.0;
+  const godPillarNodes = [];
 
   function populateEnvironmentProps() {
     while (envPropsGroup.children.length > 0) {
       envPropsGroup.remove(envPropsGroup.children[0]);
     }
-    titanTreeNodes.length = 0;
+    godPillarNodes.length = 0;
 
+    // 1. Valley rocks
     for (const rp of rockPlacements) {
       const rockGlb = cloneRockModel(rp.variant);
       if (rockGlb) {
@@ -443,19 +409,45 @@ export function createWallTown(scene) {
       }
     }
 
-    for (const tp of treePlacements) {
-      const curH = tp.baseHeight * currentTreeDayScale;
-      const tree = createBaobabTitanTree(tp.variant);
-      tree.position.set(tp.x, 0, tp.z);
-      tree.rotation.y = tp.rotY;
-      tree.scale.setScalar(curH);
-      envPropsGroup.add(tree);
+    // 2. Original small woodland trees (non-grappleable scenery, zero shadow stall)
+    for (const tp of smallTreePlacements) {
+      const treeGlb = cloneTreeModel(tp.variant);
+      if (treeGlb) {
+        treeGlb.position.set(tp.x, 0, tp.z);
+        treeGlb.rotation.y = tp.rotY;
+        treeGlb.scale.setScalar(tp.scale);
+        treeGlb.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = false;
+            o.receiveShadow = false;
+          }
+        });
+        envPropsGroup.add(treeGlb);
+      } else {
+        const tree = new THREE.Group();
+        tree.position.set(tp.x, 0, tp.z);
+        const s = tp.scale * 0.34;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.55 * s, 3.5 * s, 6), trunkMat);
+        trunk.position.y = 1.75 * s;
+        tree.add(trunk);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.3 * s, 7.5 * s, 7), foliageMat);
+        cone.position.y = 6.5 * s;
+        tree.add(cone);
+        envPropsGroup.add(tree);
+      }
+    }
 
-      titanTreeNodes.push({
-        node: tree,
-        x: tp.x,
-        z: tp.z,
-        baseHeight: tp.baseHeight,
+    // 3. Towering thin lamp-post God Pillars (ODM Grapple Anchors!)
+    for (const pp of pillarPlacements) {
+      const curH = pp.baseHeight * currentPillarScale;
+      const parts = createGodPillar(curH);
+      parts.group.position.set(pp.x, 0, pp.z);
+      envPropsGroup.add(parts.group);
+      godPillarNodes.push({
+        ...parts,
+        x: pp.x,
+        z: pp.z,
+        baseHeight: pp.baseHeight,
       });
     }
   }
@@ -696,18 +688,23 @@ export function createWallTown(scene) {
       this.gatePosition.y = GH * ratio * 0.45;
     },
     setTitanTreeScale(daySizeScale) {
-      currentTreeDayScale = Math.max(1.0, daySizeScale || 1.0);
-      for (const t of titanTreeNodes) {
-        t.node.scale.setScalar(t.baseHeight * currentTreeDayScale);
+      currentPillarScale = Math.max(1.0, daySizeScale || 1.0);
+      for (const p of godPillarNodes) {
+        const curH = p.baseHeight * currentPillarScale;
+        p.shaft.scale.set(1, curH, 1);
+        p.shaft.position.y = curH * 0.5;
+        p.midRing.position.y = curH * 0.58;
+        p.topCap.position.y = curH;
+        p.topRing.position.y = -curH * 0.14;
       }
     },
     getGrappleAnchors() {
       const anchors = [];
-      for (const t of titanTreeNodes) {
-        const curH = t.baseHeight * currentTreeDayScale;
+      for (const p of godPillarNodes) {
+        const curH = p.baseHeight * currentPillarScale;
         anchors.push(
-          { x: t.x, y: curH * 0.58, z: t.z, kind: 'tree' },
-          { x: t.x, y: curH * 0.80, z: t.z, kind: 'tree' }
+          { x: p.x, y: curH * 0.58, z: p.z, kind: 'pillar' },
+          { x: p.x, y: curH * 0.88, z: p.z, kind: 'pillar' }
         );
       }
       return anchors;
