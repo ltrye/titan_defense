@@ -270,34 +270,144 @@ export function createWallTown(scene) {
     });
   }
 
-  // Towering "Titan Trees" — colossal Attack-on-Titan giant forest with clear aerial swing corridors!
-  // 24 well-spaced towering trees (~44m–64m on Day 1) keep FPS buttery smooth while giving rich swing routes.
+  // Procedural warm-ochre Baobab bark texture for the colossal Titan Trees
+  function createBaobabBarkTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#9e6238';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle vertical fiber streaks & horizontal baobab bark folds
+    let bSeed = 909;
+    const bRand = () => {
+      bSeed = (bSeed * 1664525 + 1013904223) % 4294967296;
+      return bSeed / 4294967296;
+    };
+    for (let i = 0; i < 160; i++) {
+      const x = bRand() * 256;
+      const w = 1 + bRand() * 3.5;
+      ctx.fillStyle = bRand() > 0.5 ? 'rgba(195, 132, 78, 0.22)' : 'rgba(72, 38, 18, 0.24)';
+      ctx.fillRect(x, 0, w, 256);
+    }
+    for (let i = 0; i < 48; i++) {
+      const y = bRand() * 256;
+      const h = 1 + bRand() * 2.5;
+      ctx.fillStyle = 'rgba(62, 32, 14, 0.20)';
+      ctx.fillRect(0, y, 256, h);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 5);
+    return tex;
+  }
+
+  const baobabBarkMat = new THREE.MeshStandardMaterial({
+    map: createBaobabBarkTexture(),
+    color: 0xc98452,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const baobabCanopyMatA = new THREE.MeshStandardMaterial({
+    color: 0x3b4d22,
+    roughness: 0.92,
+    flatShading: true,
+  });
+  const baobabCanopyMatB = new THREE.MeshStandardMaterial({
+    color: 0x4d6029,
+    roughness: 0.9,
+    flatShading: true,
+  });
+
+  // Shared normalized Baobab geometries (height = 1.0 unit -> scaled by baseHeight * dayScale)
+  const baobabBaseGeo = new THREE.CylinderGeometry(0.066, 0.094, 0.14, 10);
+  const baobabTrunkGeo = new THREE.CylinderGeometry(0.048, 0.068, 0.72, 10);
+  const baobabBranchGeo = new THREE.CylinderGeometry(0.014, 0.028, 0.22, 7);
+  const baobabCrownPadGeo = new THREE.DodecahedronGeometry(0.115, 1);
+
+  function createBaobabTitanTree(variant) {
+    const tree = new THREE.Group();
+
+    // Flared root base (0% -> 14% height)
+    const base = new THREE.Mesh(baobabBaseGeo, baobabBarkMat);
+    base.position.y = 0.07;
+    tree.add(base);
+
+    // Colossal smooth tapered trunk (12% -> 84% height)
+    const trunk = new THREE.Mesh(baobabTrunkGeo, baobabBarkMat);
+    trunk.position.y = 0.48;
+    tree.add(trunk);
+
+    // 5 thick gnarled upper branches spreading out right at the top (~80%–90% height)
+    const branchCount = 5;
+    for (let b = 0; b < branchCount; b++) {
+      const angle = (b / branchCount) * Math.PI * 2 + variant * 0.7;
+      const tilt = 0.78 + ((b + variant) % 3) * 0.14;
+      const branchPivot = new THREE.Group();
+      branchPivot.position.y = 0.80 + (b % 2) * 0.025;
+      branchPivot.rotation.y = angle;
+      branchPivot.rotation.z = tilt;
+
+      const limb = new THREE.Mesh(baobabBranchGeo, baobabBarkMat);
+      limb.position.y = 0.10;
+      branchPivot.add(limb);
+
+      // Compact, flat olive-green leaf pad perched at each branch tip (short crown!)
+      const pad = new THREE.Mesh(
+        baobabCrownPadGeo,
+        b % 2 === 0 ? baobabCanopyMatA : baobabCanopyMatB
+      );
+      pad.position.set(0, 0.21, 0);
+      pad.scale.set(1.25, 0.34, 1.15);
+      pad.rotation.z = -tilt * 0.85; // Keep canopy pad flat & horizontal like real Baobab crowns!
+      branchPivot.add(pad);
+
+      tree.add(branchPivot);
+    }
+
+    // Central flat crown cap bridging the top branches (~89% -> 98% height)
+    const centerCap = new THREE.Mesh(baobabCrownPadGeo, baobabCanopyMatA);
+    centerCap.position.y = 0.93;
+    centerCap.scale.set(1.85, 0.36, 1.85);
+    tree.add(centerCap);
+
+    const upperCap = new THREE.Mesh(baobabCrownPadGeo, baobabCanopyMatB);
+    upperCap.position.set(0.03, 0.965, -0.02);
+    upperCap.scale.set(1.28, 0.28, 1.28);
+    tree.add(upperCap);
+
+    return tree;
+  }
+
+  // Towering "Titan Trees" (Baobab silhouette — ~46m–64m tall on Day 1, growing daily with Titans!)
   const treePlacements = [];
-  // 12 inner swing-corridor Titan Trees flanking the approach road (|x| >= 24, z >= 36)
-  for (let z = 38; z <= 178; z += 28) {
+  // 14 inner swing-corridor Titan Trees flanking the approach road (|x| >= 22, z >= 34)
+  for (let z = 34; z <= 178; z += 24) {
     for (const side of [-1, 1]) {
-      const tx = side * (24 + rand() * 14);
-      const tz = z + (rand() - 0.5) * 10;
+      const tx = side * (22 + rand() * 14);
+      const tz = z + (rand() - 0.5) * 9;
       treePlacements.push({
         x: tx,
         z: tz,
-        scale: 14.5 + rand() * 4.5,
+        baseHeight: 46 + rand() * 16,
         rotY: rand() * Math.PI * 2,
-        variant: Math.floor(rand() * 3),
+        variant: Math.floor(rand() * 5),
       });
     }
   }
-  // 12 outer valley Titan Trees framing the horizon
-  for (let i = 0; i < 12; i++) {
+  // 14 outer valley Titan Trees framing the horizon
+  for (let i = 0; i < 14; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const tx = side * (46 + rand() * 48);
-    const tz = 38 + rand() * 145;
+    const tx = side * (46 + rand() * 52);
+    const tz = 34 + rand() * 150;
     treePlacements.push({
       x: tx,
       z: tz,
-      scale: 14.0 + rand() * 5.0,
+      baseHeight: 48 + rand() * 18,
       rotY: rand() * Math.PI * 2,
-      variant: Math.floor(rand() * 3),
+      variant: Math.floor(rand() * 5),
     });
   }
 
@@ -334,41 +444,18 @@ export function createWallTown(scene) {
     }
 
     for (const tp of treePlacements) {
-      const effScale = tp.scale * currentTreeDayScale;
-      const treeGlb = cloneTreeModel(tp.variant);
-      let node;
-      if (treeGlb) {
-        treeGlb.position.set(tp.x, 0, tp.z);
-        treeGlb.rotation.y = tp.rotY;
-        // Sleek towering proportions; disable shadow casting on huge foliage to prevent WebGL stall
-        treeGlb.scale.set(effScale * 0.62, effScale, effScale * 0.62);
-        treeGlb.traverse((o) => {
-          if (o.isMesh) {
-            o.castShadow = false;
-            o.receiveShadow = false;
-          }
-        });
-        envPropsGroup.add(treeGlb);
-        node = treeGlb;
-      } else {
-        const tree = new THREE.Group();
-        tree.position.set(tp.x, 0, tp.z);
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 1.45, 6), trunkMat);
-        trunk.position.y = 0.725;
-        tree.add(trunk);
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.25, 7), foliageMat);
-        cone.position.y = 2.05;
-        tree.add(cone);
-        tree.scale.set(effScale * 0.62, effScale, effScale * 0.62);
-        envPropsGroup.add(tree);
-        node = tree;
-      }
+      const curH = tp.baseHeight * currentTreeDayScale;
+      const tree = createBaobabTitanTree(tp.variant);
+      tree.position.set(tp.x, 0, tp.z);
+      tree.rotation.y = tp.rotY;
+      tree.scale.setScalar(curH);
+      envPropsGroup.add(tree);
+
       titanTreeNodes.push({
-        node,
+        node: tree,
         x: tp.x,
         z: tp.z,
-        baseScale: tp.scale,
-        baseHeight: tp.scale * 3.15,
+        baseHeight: tp.baseHeight,
       });
     }
   }
@@ -611,8 +698,7 @@ export function createWallTown(scene) {
     setTitanTreeScale(daySizeScale) {
       currentTreeDayScale = Math.max(1.0, daySizeScale || 1.0);
       for (const t of titanTreeNodes) {
-        const eff = t.baseScale * currentTreeDayScale;
-        t.node.scale.set(eff * 0.66, eff, eff * 0.66);
+        t.node.scale.setScalar(t.baseHeight * currentTreeDayScale);
       }
     },
     getGrappleAnchors() {
